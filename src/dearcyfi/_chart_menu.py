@@ -56,6 +56,8 @@ class ChartFileMenu:
         self.window = None
         self.request = None
         self.confirm_path = None
+        self.path = None
+        self._picker = None
 
     def show(self, *, save: bool) -> None:
         if self.window is not None:
@@ -68,38 +70,73 @@ class ChartFileMenu:
             context, parent=context.viewport, label=self.action_label, modal=True,
             has_close_button=False, width=480, autosize=True,
         ) as self.window:
-            dcg.Text(context, value="Enter a local snapshot path.")
-            self.path_input = dcg.InputText(context, width="fillx", hint="Path to chart.json")
+            self.path_text = dcg.Text(context, value="", wrap=450)
             self.status = dcg.Text(context, value="", wrap=450)
-            self.action = dcg.Button(context, label=self.action_label, callback=self._submit)
+            self.action = dcg.Button(context, label="Choose File...", callback=self._choose_file)
             self.cancel = dcg.Button(context, label="Cancel", callback=self._cancel)
+        self._choose_file()
         context.viewport.wake(full_refresh=True)
 
+    def _choose_file(self) -> None:
+        if self.window is None or self.request is not None or self._picker is not None:
+            return
+        self.confirm_path = None
+        token = self._picker = object()
+        self.action.enabled = False
+        self.status.value = "Choose a snapshot file..."
+        context = self.chart.context
+        submit_selection = getattr(context.queue, "submit_threadsafe", context.queue.submit)
+        dialog = dcg.os.show_save_file_dialog if self.save else dcg.os.show_open_file_dialog
+        try:
+            dialog(
+                context,
+                callback=lambda paths: submit_selection(self._selected, token, paths),
+                default_location=str(self.path) if self.path is not None else None,
+                allow_multiple_files=False,
+                filters=[("DearCyFi Chart", "json"), ("All Files", "*")],
+                title=self.action_label,
+            )
+        except Exception as exc:
+            self._picker = None
+            self._failed(exc)
+        context.viewport.wake(full_refresh=True)
+
+    def _selected(self, token, paths) -> None:
+        if self.window is None or self._picker is not token:
+            return
+        self._picker = None
+        if not paths:
+            self._cancel()
+            return
+        try:
+            if len(paths) != 1:
+                raise ValueError("Select exactly one snapshot file.")
+            target = Path(os.path.abspath(Path(paths[0]).expanduser()))
+            if self.save and not target.suffix:
+                target = target.with_suffix(".json")
+        except (OSError, TypeError, ValueError, RuntimeError) as exc:
+            self._failed(exc)
+            return
+        self.path = target
+        self.path_text.value = str(target)
+        if self.save:
+            self._submit()
+        else:
+            self._confirm(target, "Replace this chart?", "Replace Chart")
+
     def _submit(self) -> None:
-        if self.window is None or self.request is not None:
+        if self.window is None or self.request is not None or self._picker is not None:
             return
         confirmed = self.confirm_path is not None
-        if confirmed:
-            target = self.confirm_path
-        else:
-            value = self.path_input.value.strip()
-            if not value:
-                self._error("Enter a path to the snapshot file.")
-                return
-            try:
-                target = Path(os.path.abspath(Path(value).expanduser()))
-                if self.save and not target.suffix:
-                    target = target.with_suffix(".json")
-            except (OSError, ValueError, RuntimeError) as exc:
-                self._error(f"Invalid path: {exc}")
-                return
-            if not self.save:
-                self._confirm(target, "Replace this chart?", "Replace Chart")
-                return
+        target = self.confirm_path if confirmed else self.path
+        if target is None:
+            return
+        if not self.save and not confirmed:
+            self._confirm(target, "Replace this chart?", "Replace Chart")
+            return
         request = _Request(target, overwrite=self.save and confirmed)
         self.request = request
         self.action.enabled = False
-        self.path_input.enabled = False
         self.status.value = f"{'Saving' if self.save else 'Reading'} {target}..."
         queue = self.chart.context.queue
         try:
@@ -111,7 +148,8 @@ class ChartFileMenu:
         except Exception as exc:
             self._failed(exc)
             return
-        future.add_done_callback(lambda result: queue.submit(self._finish, request, result))
+        submit_completion = getattr(queue, "submit_threadsafe", queue.submit)
+        future.add_done_callback(lambda result: submit_completion(self._finish, request, result))
         self.chart.context.viewport.wake(full_refresh=True)
 
     def _finish(self, request, result) -> None:
@@ -138,9 +176,9 @@ class ChartFileMenu:
 
     def _confirm(self, target, question, action):
         self.confirm_path = target
-        self.path_input.enabled = False
         self.action.enabled = True
         self.action.label = action
+        self.action.callback = self._submit
         self.status.value = f"{question}\n{target}"
         self.chart.context.viewport.wake(full_refresh=True)
 
@@ -149,9 +187,9 @@ class ChartFileMenu:
             log.error("Chart snapshot operation failed", exc_info=exc)
         self.request = None
         self.confirm_path = None
-        self.path_input.enabled = True
         self.action.enabled = True
-        self.action.label = self.action_label
+        self.action.label = "Choose File..."
+        self.action.callback = self._choose_file
         self._error(f"Could not {'save' if self.save else 'open'} chart: {exc}")
 
     def _error(self, message):
@@ -172,5 +210,6 @@ class ChartFileMenu:
     def _dismiss(self):
         self.window.delete_item()
         self.window = self.request = self.confirm_path = None
-        self.path_input = self.status = self.action = self.cancel = None
+        self._picker = None
+        self.path_text = self.status = self.action = self.cancel = None
         self.chart.context.viewport.wake(full_refresh=True)

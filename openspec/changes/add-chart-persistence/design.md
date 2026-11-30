@@ -56,7 +56,9 @@ Expose a detached dictionary capture and validate-and-restore API plus file help
 
 ### Context-menu workflow
 
-Add **Save Chart...** and **Open Chart...** without replacing the native menu or the current collapse/diagnostic entries. Use a DearCyGui popup with a path field, action and Cancel buttons, and clear status/error text; no OS-specific picker is required. UI Save appends `.json` when the path has no suffix. Show the resolved target on overwrite confirmation, and confirm replacement of the current chart before publishing Open. Errors leave the popup usable for correction or retry. Parse and write outside the render callback; serialize commits on the chart boundary and prevent overlapping submissions. Until commit begins, Cancel prevents publication, and a late completion must not update a dismissed popup. The library owns this workflow; the demo only supplies integration for its runtime state.
+Add **Save Chart...** and **Open Chart...** without replacing the native menu or the current collapse/diagnostic entries. Launch DearCyGui's native OS save/open picker with JSON and all-file filters and single-file selection. Retain a chart-owned popup for the selected path, confirmation, progress, Cancel, and error feedback; remove manual path entry. UI Save appends `.json` when the path has no suffix. Show the resolved target on overwrite confirmation, and confirm replacement of the current chart before publishing Open. Errors leave a **Choose File...** action to select another path or retry, using the previous path as the default location.
+
+Native picker callbacks and file-worker completion are marshalled through the context queue's thread-safe submission API when provided. Picker results carry an identity token so stale callbacks cannot update a dismissed or newer popup. Prevent duplicate picker launches and overlapping submissions. Parse and write outside the render callback; serialize commits on the chart boundary. Until commit begins, Cancel prevents publication; afterward it waits for completion. The library owns this workflow; the demo only supplies integration for its runtime state.
 
 ## Trade-offs
 

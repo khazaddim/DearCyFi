@@ -1,11 +1,13 @@
+import asyncio
 from copy import deepcopy
-from threading import Event
+from threading import Event, get_ident
 from time import monotonic
 from types import SimpleNamespace
 
 import dearcygui as dcg
 import numpy as np
 import pytest
+from dearcygui.utils.asyncio_helpers import AsyncPoolExecutor
 
 from dearcyfi import ChartPersistenceError, DearCyFi, PlotEconometricSeries, RangeBoxGeometry
 from dearcyfi import _chart_document as codec
@@ -56,6 +58,21 @@ def populate(plot):
     plot.Y3.min, plot.Y3.max = -1, 1
     plot.legend_config.horizontal = True
     return line
+
+
+@pytest.fixture
+def file_dialogs(monkeypatch):
+    calls = []
+
+    def open_dialog(context, callback, **options):
+        calls.append(SimpleNamespace(save=False, context=context, callback=callback, options=options))
+
+    def save_dialog(context, callback, **options):
+        calls.append(SimpleNamespace(save=True, context=context, callback=callback, options=options))
+
+    monkeypatch.setattr(dcg.os, "show_open_file_dialog", open_dialog)
+    monkeypatch.setattr(dcg.os, "show_save_file_dialog", save_dialog)
+    return SimpleNamespace(calls=calls, select=lambda paths: calls[-1].callback(paths))
 
 
 def test_round_trip_mixed_streamed_chart_and_empty_replacement(tmp_path):
@@ -365,6 +382,7 @@ class RenderedChart:
 
     def click_item(self, item):
         self.until(lambda: item.state.visible)
+        self.draw()
         x, y = item.state.pos_to_viewport
         width, height = item.state.rect_size
         self.click(x + width / 2, y + height / 2)
@@ -375,7 +393,60 @@ class RenderedChart:
         return self.chart._chart_file_menu
 
 
-def test_rendered_menu_save_overwrite_cancel_retry_and_open(tmp_path):
+@pytest.mark.parametrize("save", [False, True])
+@pytest.mark.parametrize("paths", [None, []])
+def test_native_picker_cancel_and_stale_selection(tmp_path, file_dialogs, save, paths):
+    target = chart()
+    menu = target._chart_file_menu
+    before = target.capture_chart_state()
+    menu.show(save=save)
+    picker = file_dialogs.calls[-1]
+    assert picker.save is save
+    assert picker.options["allow_multiple_files"] is False
+    assert picker.options["filters"] == [("DearCyFi Chart", "json"), ("All Files", "*")]
+    menu.show(save=not save)
+    menu._choose_file()
+    assert len(file_dialogs.calls) == 1
+    file_dialogs.select(paths).result(timeout=3)
+    assert menu.window is None
+    assert target.capture_chart_state() == before
+    assert not list(tmp_path.iterdir())
+
+    menu.show(save=not save)
+    replacement = menu.window
+    status = menu.status.value
+    picker.callback([str(tmp_path / "stale.json")]).result(timeout=3)
+    assert menu.window is replacement and menu.status.value == status
+    assert menu.request is None and menu.confirm_path is None
+    assert len(file_dialogs.calls) == 2
+    file_dialogs.select(None).result(timeout=3)
+
+
+def test_native_picker_failure_and_invalid_selection_allow_retry(monkeypatch, file_dialogs):
+    target = chart()
+    menu = target._chart_file_menu
+    native_open = dcg.os.show_open_file_dialog
+
+    def fail_dialog(*args, **kwargs):
+        raise RuntimeError("Native picker unavailable")
+
+    monkeypatch.setattr(dcg.os, "show_open_file_dialog", fail_dialog)
+    menu.show(save=False)
+    assert "Native picker unavailable" in menu.status.value
+    assert menu.action.enabled and menu.action.label == "Choose File..."
+    assert menu.request is None and menu._picker is None
+
+    monkeypatch.setattr(dcg.os, "show_open_file_dialog", native_open)
+    menu._choose_file()
+    file_dialogs.select(["first.json", "second.json"]).result(timeout=3)
+    assert "Select exactly one" in menu.status.value
+    assert menu.action.enabled and menu.confirm_path is None
+    menu._choose_file()
+    file_dialogs.select(None).result(timeout=3)
+    assert menu.window is None
+
+
+def test_rendered_menu_save_overwrite_cancel_retry_and_open(tmp_path, file_dialogs):
     ui = RenderedChart()
     target = ui.chart
     populate(target)
@@ -388,15 +459,13 @@ def test_rendered_menu_save_overwrite_cancel_retry_and_open(tmp_path):
     before = target.capture_chart_state()
     path = tmp_path / "session.json"
     menu = ui.menu("save_chart")
-    menu.path_input.value = str(path.with_suffix(""))
-    ui.click_item(menu.action)
+    file_dialogs.select([str(path.with_suffix(""))]).result(timeout=3)
     ui.until(lambda: menu.window is None)
     original = path.read_bytes()
 
     target.update_last_candle(close=14.75)
     menu = ui.menu("save_chart")
-    menu.path_input.value = str(path)
-    ui.click_item(menu.action)
+    file_dialogs.select([str(path)]).result(timeout=3)
     ui.until(lambda: menu.action.label == "Overwrite")
     assert str(path) in menu.status.value
     ui.click_item(menu.cancel)
@@ -404,22 +473,21 @@ def test_rendered_menu_save_overwrite_cancel_retry_and_open(tmp_path):
     assert menu.window is None
 
     menu = ui.menu("open_chart")
-    menu.path_input.value = str(path)
-    ui.click_item(menu.action)
+    file_dialogs.select([str(path)]).result(timeout=3)
     assert menu.action.label == "Replace Chart"
     ui.click_item(menu.cancel)
     assert target.closes[-1] == 14.75
 
     menu = ui.menu("open_chart")
-    menu.path_input.value = str(tmp_path / "missing.json")
-    ui.click_item(menu.action)
+    file_dialogs.select([str(tmp_path / "missing.json")]).result(timeout=3)
     ui.click_item(menu.action)
     ui.until(lambda: "Could not open" in menu.status.value)
     assert target.closes[-1] == 14.75
     target.label_overlap_debug = True
     diagnostic_item = target._diag_extents_series
-    menu.path_input.value = str(path)
     ui.click_item(menu.action)
+    assert file_dialogs.calls[-1].options["default_location"] == str(tmp_path / "missing.json")
+    file_dialogs.select([str(path)]).result(timeout=3)
     ui.click_item(menu.action)
     ui.until(lambda: menu.window is None)
     for _ in range(3):
@@ -430,8 +498,7 @@ def test_rendered_menu_save_overwrite_cancel_retry_and_open(tmp_path):
     assert not target.label_overlap_debug and diagnostic_item.parent is None
 
     menu = ui.menu("save_chart")
-    menu.path_input.value = str(path)
-    ui.click_item(menu.action)
+    file_dialogs.select([str(path)]).result(timeout=3)
     ui.until(lambda: menu.action.label == "Overwrite")
     target.update_last_candle(close=14.5)
     ui.click_item(menu.action)
@@ -444,12 +511,11 @@ def test_rendered_menu_save_overwrite_cancel_retry_and_open(tmp_path):
     assert target.time_is_collapsed
 
 
-def test_canceled_save_cannot_publish_or_update_a_new_popup(tmp_path, monkeypatch):
+def test_canceled_save_cannot_publish_or_update_a_new_popup(tmp_path, monkeypatch, file_dialogs):
     target = chart()
     menu = target._chart_file_menu
     menu.show(save=True)
     path = tmp_path / "canceled.json"
-    menu.path_input.value = str(path)
     ready, release, completed = Event(), Event(), Event()
     original_write = _chart_menu.write_document
 
@@ -464,7 +530,7 @@ def test_canceled_save_cannot_publish_or_update_a_new_popup(tmp_path, monkeypatc
             completed.set()
 
     monkeypatch.setattr(_chart_menu, "write_document", delayed_write)
-    menu._submit()
+    file_dialogs.select([str(path)]).result(timeout=3)
     try:
         assert ready.wait(5)
         request = menu.request
@@ -473,13 +539,103 @@ def test_canceled_save_cannot_publish_or_update_a_new_popup(tmp_path, monkeypatc
         menu._cancel()
         menu.show(save=False)
         replacement = menu.window
+        replacement_status = menu.status.value
     finally:
         release.set()
     assert completed.wait(5)
     target.context.queue.submit(lambda: None).result(timeout=3)
     assert not list(tmp_path.iterdir())
-    assert menu.window is replacement and menu.status.value == ""
+    assert menu.window is replacement and menu.status.value == replacement_status
     menu._cancel()
+
+
+@pytest.mark.parametrize("operation", ["save", "open", "missing"])
+def test_async_menu_dispatches_worker_completion_on_loop_thread(
+    tmp_path, monkeypatch, file_dialogs, operation,
+):
+    async def run():
+        context = dcg.Context()
+        context.queue = AsyncPoolExecutor()
+        await asyncio.sleep(0)
+        target = chart(context)
+        menu = target._chart_file_menu
+        path = tmp_path / "async.json"
+        if operation == "open":
+            target.save_chart(path)
+        completed = asyncio.Event()
+        loop_thread = get_ident()
+        original_finish = menu._finish
+        original_selected = menu._selected
+
+        def selected(token, paths):
+            assert get_ident() == loop_thread
+            original_selected(token, paths)
+
+        def finish(request, result):
+            assert get_ident() == loop_thread
+            original_finish(request, result)
+            completed.set()
+
+        monkeypatch.setattr(menu, "_finish", finish)
+        monkeypatch.setattr(menu, "_selected", selected)
+        menu.show(save=operation == "save")
+        selection = await asyncio.to_thread(file_dialogs.select, [str(path)])
+        await asyncio.wrap_future(selection)
+        if operation != "save":
+            menu._submit()
+        await asyncio.wait_for(completed.wait(), timeout=5)
+        if operation == "missing":
+            assert "Could not open" in menu.status.value
+            assert menu.request is None
+            assert menu.action.enabled and menu.action.label == "Choose File..."
+            menu._cancel()
+        else:
+            assert menu.window is None
+            assert codec.read_document(path) == target.capture_chart_state()
+
+    asyncio.run(run())
+
+
+def test_async_menu_cancel_during_publication_finishes(tmp_path, monkeypatch, file_dialogs):
+    async def run():
+        context = dcg.Context()
+        context.queue = AsyncPoolExecutor()
+        await asyncio.sleep(0)
+        target = chart(context)
+        menu = target._chart_file_menu
+        path = tmp_path / "committing.json"
+        published, release = Event(), Event()
+        completed = asyncio.Event()
+        original_write = _chart_menu.write_document
+        original_finish = menu._finish
+
+        def delayed_write(path, document, *, overwrite, publish):
+            def delayed_publish(rename):
+                publish(rename)
+                published.set()
+                assert release.wait(5)
+            original_write(path, document, overwrite=overwrite, publish=delayed_publish)
+
+        def finish(request, result):
+            original_finish(request, result)
+            completed.set()
+
+        monkeypatch.setattr(_chart_menu, "write_document", delayed_write)
+        monkeypatch.setattr(menu, "_finish", finish)
+        menu.show(save=True)
+        await asyncio.wrap_future(file_dialogs.select([str(path)]))
+        try:
+            assert await asyncio.to_thread(published.wait, 5)
+            menu._cancel()
+            assert menu.status.value == "Finishing the chart operation..."
+            assert menu.request is not None
+        finally:
+            release.set()
+        await asyncio.wait_for(completed.wait(), timeout=5)
+        assert menu.window is None
+        assert codec.read_document(path) == target.capture_chart_state()
+
+    asyncio.run(run())
 
 
 def test_reopen_shows_a_series_hidden_from_the_native_legend(tmp_path):

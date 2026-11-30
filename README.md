@@ -234,11 +234,15 @@ callback.
 
 ## Chart Snapshots
 
-Right-click a DearCyFi chart, choose **Save Chart...**, and enter a local path.
-The dialog adds `.json` when the path has no suffix and asks before overwriting
-an existing file. **Open Chart...** asks before replacing that chart. Cancel
+Right-click a DearCyFi chart and choose **Save Chart...** or **Open Chart...**
+to select a local file in the native OS file picker, filtered to JSON snapshots.
+Save adds `.json` when the path has no suffix and asks before overwriting
+an existing file. Open asks before replacing that chart. Cancel
 before publication to leave the chart and file unchanged. Errors leave the dialog
-open so you can correct the path or retry.
+open with **Choose File...** to select another path or retry. Once publication has begun, Cancel
+waits for completion instead; the dialog then closes and reports the result.
+File work runs off-thread, with completion dispatched through the context queue
+(including the demo's asyncio queue).
 
 **Version 1 limitation: hidden series reopen visible.** Save includes the data
 for hidden series but does not remember which ones were hidden, whether by a

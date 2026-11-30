@@ -14,7 +14,7 @@
 
 ## 3. UI, demo, and documentation
 
-- [x] 3.1 Add Save Chart and Open Chart to the existing plot menu with path entry, overwrite/replacement confirmation, cancel/retry, single-submission guards, and actionable status feedback. Keep file operations off render callbacks.
+- [x] 3.1 Add Save Chart and Open Chart to the existing plot menu with native file selection, overwrite/replacement confirmation, cancel/retry, single-submission guards, and actionable status feedback. Keep file operations off render callbacks.
 - [x] 3.2 Integrate the demo's stream and provider reload boundaries, rebind restored series and indicator menus, handle stale popups, and leave the comparison plot untouched.
 - [x] 3.3 Document the menu and programmatic workflows, v1 fields and supported types/options, file limit, extension/version policy, host ownership boundaries, and privacy/sharing implications.
 - [x] 3.4 Create `.github/skills/chart-persistence/SKILL.md` and link it from the repository agent notes and the existing plot-series and drag-tool skills. Use the implemented SMA and range-box handlers as examples. Give contributors a checklist for stable kind tokens and IDs, type-specific parameters or canonical source-time geometry, dependency and display fields, explicit handler registration, validation, and restoration through the existing managers. Explain when a schema version change or migration is needed, how older readers handle unknown kinds, and which round-trip, collapse, and invalid-record tests to add for each new type.
@@ -27,3 +27,4 @@
 - [x] 4.4 Inject failures in file writing/replacement and in chart projection/publication. Verify file preservation and cleanup, original view and objects, and demo stream behavior on failure, cancel, and success.
 - [x] 4.5 Exercise Save/Open, overwrite/replacement confirmation, cancel, and retry through the right-click popup; verify existing context and legend controls and that the comparison plot is unaffected.
 - [x] 4.6 Run targeted persistence, candle indicator, econometric, range box, axes, collapse, streaming, and demo tests with the supported custom DearCyGui build and document a manual walkthrough.
+- [x] 4.7 Verify the native-picker follow-up: JSON filters, single-file selection, cancellation, stale callbacks, picker failures and retry, off-thread callbacks with the asyncio queue, and the existing save/open confirmation and transaction flows. The persistence and demo legend suites pass (41 tests), with native dialog calls mocked and real rendering, queues, and file operations exercised. Strict OpenSpec validation reports three pre-existing long-requirement warnings; no new warnings remain.

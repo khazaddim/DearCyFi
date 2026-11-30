@@ -167,6 +167,10 @@ def test_snapshot_open_only_interrupts_demo_producers_on_success(demo_class, mon
     stale_popup = demo._indicator_edit_popups["sma"]
     path = tmp_path / "demo.json"
     demo.DCF_plot.save_chart(path)
+    monkeypatch.setattr(
+        dcg.os, "show_open_file_dialog",
+        lambda context, callback, **options: callback([str(path)]).result(timeout=3),
+    )
 
     async def run():
         demo._stream_task = asyncio.create_task(asyncio.sleep(100))
@@ -175,8 +179,6 @@ def test_snapshot_open_only_interrupts_demo_producers_on_success(demo_class, mon
         try:
             menu = demo.DCF_plot._chart_file_menu
             menu.show(save=False)
-            menu.path_input.value = str(path)
-            menu._submit()
             menu._cancel()
             assert demo._stream_task is stream and not stream.cancelling()
             assert not reload.cancelling()

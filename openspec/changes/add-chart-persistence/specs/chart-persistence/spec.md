@@ -89,7 +89,7 @@ An accepted Open SHALL replace the supported contents of the same chart, not mer
 
 ### Requirement: Chart Context Menu Save and Open
 
-DearCyFi SHALL offer **Save Chart...** and **Open Chart...** in its existing right-click plot menu without removing existing controls. The actions SHALL launch a chart-owned path popup with an action, Cancel, and actionable error feedback. The popup SHALL confirm overwriting an existing file or replacing the selected chart before committing. File I/O SHALL NOT block chart rendering; repeated submissions SHALL NOT race to update the same chart or popup.
+DearCyFi SHALL retain **Save Chart...** and **Open Chart...** in its right-click menu and launch native OS file pickers instead of manual path entry. A chart-owned popup SHALL confirm overwrite/replacement and provide progress, Cancel, and actionable retry feedback. File I/O SHALL NOT block rendering; callbacks SHALL use the context queue safely across threads. Duplicate submissions and stale callbacks SHALL NOT update the same chart or popup concurrently.
 
 #### Scenario: Save and reopen from the right-click menu
 - **WHEN** the user saves a snapshot from the chart menu, changes the chart, then opens that file and confirms replacement
@@ -100,4 +100,18 @@ DearCyFi SHALL offer **Save Chart...** and **Open Chart...** in its existing rig
 - **WHEN** the user cancels a popup or declines overwrite or replacement
 - **THEN** neither the chart nor the destination file changes
 - **WHEN** a selected path cannot be read or written
-- **THEN** the popup reports the error and lets the user correct the path or cancel
+- **THEN** the popup reports the error and lets the user choose another file, retry, or cancel
+
+#### Scenario: Native picker cancellation and stale results
+- **WHEN** the native picker returns no selected path
+- **THEN** the operation is canceled without changing the chart or destination
+- **WHEN** a picker callback arrives after its chart popup was dismissed or replaced
+- **THEN** it does not start an operation or update the newer popup
+
+#### Scenario: Native file selection and retry
+- **WHEN** the user chooses Save or Open
+- **THEN** the native picker permits one file, with JSON snapshot and all-file filters
+- **AND** the selected path is shown in the chart-owned popup
+- **WHEN** the picker or file operation fails
+- **THEN** the popup reports the failure and offers **Choose File...** to retry
+- **AND** a previously selected path is used as the retry picker's default location

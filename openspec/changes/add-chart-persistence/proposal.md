@@ -17,9 +17,11 @@ DearCyFi can assemble candles, econometric observations, moving averages, and in
 - New capability: `chart-persistence`. The existing indicator, drawing, axis, series, and collapse contracts continue to apply; this change adds a way to restore their state.
 - Expected changes: DearCyFi core and a JSON codec, built-in series and tool adapters, plot context menu, demo lifecycle integration, tests, and documentation. No database, provider SDK, or new mandatory GUI dependency.
 - One chart per file. No whole-workspace layout, autosave, live-feed restoration, or serialization of arbitrary DearCyGui objects or host callbacks. The demo's separate comparison plot is not part of a snapshot.
-- Existing chart construction and mutation APIs keep their behavior. A DearCyGui path-entry popup is sufficient for the first release; no OS-specific file picker is required.
+- Existing chart construction and mutation APIs keep their behavior. Save/Open use DearCyGui's native OS file pickers, with chart-owned confirmation, progress, cancellation, and retry feedback.
 - Snapshot files contain the actual plotted source data, which may be private or licensed. They are local files, not encrypted containers or uploads.
 
 ## Approval
 
-Proposal only. Review and approve before implementation.
+The native-picker follow-up was approved on 2026-11-29: replace manual path
+entry, retain overwrite/replacement confirmation and cancel/retry behavior,
+and leave the document format and programmatic APIs unchanged.
