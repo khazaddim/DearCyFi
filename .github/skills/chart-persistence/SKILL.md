@@ -48,3 +48,22 @@ version change. Older readers reject unknown kinds without partially opening the
 chart. Incompatible required-field or interpretation changes need a new
 version and, when supported, an explicit validating migration. Never use
 dynamic imports or executable fields to open an unknown kind.
+
+## Drawing Edit History
+
+Chart documents use format version 2 and include a required `history` object
+with the retained limit, current position, and record-based entries. History
+captures the same kind-dispatched drawing records used for snapshots, so a
+kind participates in undo, redo, copy, cut, paste, and Open/Save by:
+
+- registering an explicit capture handler;
+- registering an explicit restore handler;
+- implementing kind-specific validation;
+- reporting committed edits once to the chart;
+- applying restored state without emitting a second committed-edit notification.
+
+Never serialize selection, live drag state, projected/collapsed plot coordinates,
+or computed results. Keep canonical source-time geometry and kind options in
+the drawing record. Invalid history must be discarded separately from drawings:
+saved drawings remain authoritative, Open succeeds with empty history, and a
+diagnostic report records the replay/validation failure.

@@ -124,5 +124,13 @@ Terminology: an **interactive tool** is an `InteractiveTool` subclass (`src/dear
 2. Ship the v2 reader with the v1-to-v2 migration before any writer emits v2.
 3. Rollback: reverting the change leaves v2 files unreadable by v1 readers, which reject them clearly. v1 files remain readable.
 
+## Keyboard Mechanism Status
+
+`examples/ctrl_z_probe.py` demonstrates context polling for several Ctrl
+shortcuts in a host render loop. The prototype `process_context_keyboard()`
+is not installed as a per-context handler and has not established reliable
+text-focus or modal suppression. Delete, Ctrl+Shift+Z, Ctrl during clicks,
+and integration without host render-loop changes remain to be verified.
+
 ## Open Questions
 - None at this time.

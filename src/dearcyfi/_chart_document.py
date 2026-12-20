@@ -1,6 +1,7 @@
 """Strict, provider-independent version 1 chart document and file codec."""
 
 import json
+import logging
 import math
 import os
 import tempfile
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, TypedDict
 
 FORMAT = "dearcyfi-chart"
-VERSION = 1
+VERSION = 2
 MAX_DOCUMENT_BYTES = 64 * 1024 * 1024
 MAX_SOURCE_TIMESTAMP = 32_503_680_000
 AXES = ("X1", "Y1", "Y2", "Y3")
@@ -54,7 +55,8 @@ class DrawingRecord(TypedDict):
 
 class ChartDocument(TypedDict):
     format: Literal["dearcyfi-chart"]
-    version: Literal[1]
+    version: Literal[1, 2]
+    history: dict[str, Any]
     chart: dict[str, Any]
     series: list[BarRecord | SourceRecord]
     indicators: list[IndicatorRecord]
@@ -369,12 +371,89 @@ def _validate_view(chart, sources):
                 _fail(f"{path}.range", "logarithmic limits must be positive")
 
 
+def _validate_history(history, saved_drawings):
+    history = _object(history, "history", "limit", "position", "entries")
+    if type(history["limit"]) is not int or history["limit"] < 0:
+        _fail("history.limit", "expected a non-negative integer")
+    if type(history["position"]) is not int:
+        _fail("history.position", "expected an integer")
+    entries = _array(history["entries"], "history.entries")
+    if history["position"] < 0 or history["position"] > len(entries):
+        _fail("history.position", "position is outside the history")
+    for entry_index, entry in enumerate(entries):
+        path = f"history.entries[{entry_index}]"
+        _object(entry, path, "label", "time", "changes")
+        _text(entry["label"], f"{path}.label")
+        _number(entry["time"], f"{path}.time", minimum=0)
+        changes = _array(entry["changes"], f"{path}.changes")
+        if not changes:
+            _fail(f"{path}.changes", "an entry must contain at least one change")
+        entry_ids = set()
+        for change_index, change in enumerate(changes):
+            change_path = f"{path}.changes[{change_index}]"
+            _object(change, change_path, "id", "index", "before", "after")
+            _text(change["id"], f"{change_path}.id", nonempty=True)
+            if type(change["index"]) is not int or change["index"] < 0:
+                _fail(f"{change_path}.index", "expected a non-negative integer")
+            if change["id"] in entry_ids:
+                _fail(change_path, "duplicate drawing ID in one history entry")
+            entry_ids.add(change["id"])
+            for side in ("before", "after"):
+                record = change[side]
+                if record is None:
+                    continue
+                if type(record) is not dict:
+                    _fail(f"{change_path}.{side}", "expected a drawing record or null")
+                kind = record.get("kind")
+                _choice(kind, f"{change_path}.{side}.kind", DRAWING_VALIDATORS)
+                _object(record, f"{change_path}.{side}", "id", "kind", "geometry", "options", "display")
+                if record["id"] != change["id"]:
+                    _fail(f"{change_path}.{side}.id", "record ID does not match change ID")
+                DRAWING_VALIDATORS[kind](record, f"{change_path}.{side}")
+            if change["before"] == change["after"]:
+                _fail(change_path, "before and after records must differ")
+    def replay(state, entry_index, backwards):
+        changes = entries[entry_index]["changes"]
+        expected_side, result_side = ("after", "before") if backwards else ("before", "after")
+        for change_index, change in enumerate(changes):
+            path = f"history.entries[{entry_index}].changes[{change_index}]"
+            actual = next((record for record in state if record["id"] == change["id"]), None)
+            if actual != change[expected_side]:
+                _fail(f"{path}.{expected_side}", "does not match replayed drawing state")
+        changed_ids = {change["id"] for change in changes}
+        state = [record for record in state if record["id"] not in changed_ids]
+        for change in sorted(changes, key=lambda item: item["index"]):
+            if change[result_side] is not None:
+                if change["index"] > len(state):
+                    _fail(f"history.entries[{entry_index}]", "drawing index exceeds collection size")
+                state.insert(change["index"], change[result_side])
+        return state
+
+    position = history["position"]
+    state = list(saved_drawings)
+    for entry_index in range(position - 1, -1, -1):
+        state = replay(state, entry_index, True)
+    state = list(saved_drawings)
+    for entry_index in range(position, len(entries)):
+        state = replay(state, entry_index, False)
+
+
 def validate_document(document: object) -> ChartDocument:
     """Validate a detached document without constructing any GUI objects."""
-    doc = _object(document, "document", "format", "version", "chart", "series", "indicators", "drawings")
+    if type(document) is not dict:
+        _fail("document", "expected an object")
+    version = document.get("version")
+    if type(version) is not int or version not in (1, 2):
+        _fail("version", f"unsupported chart version {version!r}; expected 1 or 2")
+    required = ("format", "version", "chart", "series", "indicators", "drawings")
+    if version == 2:
+        required += ("history",)
+    doc = _object(document, "document", *required)
     _choice(doc["format"], "format", (FORMAT,))
-    if type(doc["version"]) is not int or doc["version"] != VERSION:
-        _fail("version", f"unsupported chart version {doc['version']!r}; expected {VERSION}")
+    if version == 1:
+        doc = dict(doc)
+        doc["history"] = {"limit": 1000, "position": 0, "entries": []}
+        doc["version"] = VERSION
     sources = {}
     for collection, validators, fields in (
         ("series", SERIES_VALIDATORS, ("data", "display")),
@@ -413,6 +492,8 @@ def validate_document(document: object) -> ChartDocument:
             elif collection == "drawings" and "candles" not in sources:
                 _fail(path, "range boxes require a candle series")
     _validate_view(doc["chart"], sources)
+    if doc["version"] == VERSION:
+        _validate_history(doc["history"], doc["drawings"])
     return doc
 
 
@@ -443,7 +524,55 @@ def read_document(path: str | os.PathLike[str]) -> ChartDocument:
                               parse_constant=_invalid_constant)
     except (UnicodeError, ValueError, RecursionError) as exc:
         raise ChartPersistenceError(f"{target}: invalid UTF-8 JSON: {exc}") from exc
-    return validate_document(document)
+    try:
+        return validate_document(document)
+    except ChartPersistenceError as history_error:
+        if type(document) is dict and document.get("version") == 2:
+            sanitized = dict(document)
+            sanitized["history"] = {"limit": 1000, "position": 0, "entries": []}
+            try:
+                valid = validate_document(sanitized)
+            except ChartPersistenceError:
+                raise history_error
+            from ._drawing_history import DrawingHistoryDiscardedWarning
+            import warnings
+
+            base = os.environ.get("LOCALAPPDATA")
+            diagnostics = (Path(base) if base else Path.home()) / "DearCyFi" / "history-diagnostics"
+            report = {
+                "dearcyfi_version": "unknown",
+                "document_format": FORMAT,
+                "document_version": 2,
+                "source_path": str(target),
+                "open_time": __import__("time").time(),
+                "failures": [{"field_path": "history", "message": str(history_error)}],
+                "replay_trace": [],
+                "saved_drawings": document.get("drawings"),
+                "raw_history": document.get("history"),
+            }
+            report_path = None
+            try:
+                diagnostics.mkdir(parents=True, exist_ok=True)
+                report_path = diagnostics / (
+                    f"{target.stem}-{int(report['open_time'])}-{os.getpid()}.json"
+                )
+                temporary = report_path.with_suffix(".json.tmp")
+                temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2),
+                                     encoding="utf-8")
+                os.replace(temporary, report_path)
+            except Exception as report_error:
+                logging.getLogger("dearcyfi.history").warning(
+                    "Could not write history diagnostic report: %s", report_error
+                )
+            message = (
+                "Saved drawing history was discarded because it was invalid "
+                f"({history_error})"
+                + (f"; diagnostic report: {report_path}" if report_path else "")
+            )
+            logging.getLogger("dearcyfi.history").warning(message)
+            warnings.warn(message, DrawingHistoryDiscardedWarning)
+            return valid
+        raise
 
 
 def write_document(path: str | os.PathLike[str], document: ChartDocument, *, overwrite: bool = False,

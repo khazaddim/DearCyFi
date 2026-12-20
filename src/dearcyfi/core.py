@@ -8,14 +8,21 @@ from pathlib import Path
 
 import dearcygui as dcg
 import numpy as np
+import weakref
 
 from .PyTimeLocator import locator_time3
 from .DCG_Candle_Utils import PlotCandleStick
 from ._chart_document import ChartDocument, read_document, validate_document, write_document
 from .candle_utils.gap_utils import GapCollapseManager
 from .candle_indicators import CandleIndicatorManager
-from .range_box_tools import AnchorTooltipCoordinator, InteractiveTool, RangeBoxDiagnosticSnapshot, RangeBoxGeometry, RangeBoxTool
+from .range_box_tools import AnchorTooltipCoordinator, InteractiveTool, RangeBoxDiagnosticSnapshot, RangeBoxGeometry, RangeBoxTool, _box_geometry_from_values
 from .streaming import classify_append_spacing, finite_timestamp, infer_cadence, latest_interval_matches
+from ._drawing_history import DrawingChange, DrawingHistory
+
+
+_ACTIVE_CHARTS = {}
+_DRAWING_CLIPBOARD = {}
+_PASTE_COUNTS = {}
 
 
 def _generate_sample_bar_data(num_bars, y_min, y_max, x_min, x_max):
@@ -241,6 +248,17 @@ class DearCyFi(dcg.Plot):
         self._tools: list[InteractiveTool] = []
         self._tool_ids: set[str] = set()
         self._next_tool_number = 1
+        self._drawing_history = DrawingHistory()
+        self._drawing_history_listeners: list[Callable[[], None]] = []
+        self._committed_record_cache: dict[str, dict[str, object]] = {}
+        self._selected_tool_ids: list[str] = []
+        self._history_suspended = False
+        self._suspend_changed = False
+        self._applying_history = False
+        self._active_drag = False
+        self._group_drag_backups: dict[str, tuple[object, object]] = {}
+        self._group_edit_changes: list[DrawingChange] | None = None
+        self._drawing_history_dialog = None
         self._indicator_manager = CandleIndicatorManager(self)
         self._anchor_tooltips_enabled = True
         self._anchor_tooltip_coordinator = AnchorTooltipCoordinator(self)
@@ -430,6 +448,18 @@ class DearCyFi(dcg.Plot):
             self.context, parent=self, label="Open Chart...",
             callback=lambda: self._chart_file_menu.show(save=False),
         )
+        self._context_menu_items["undo"] = dcg.MenuItem(
+            self.context, parent=self, label="Undo",
+            callback=lambda: self.undo(),
+        )
+        self._context_menu_items["redo"] = dcg.MenuItem(
+            self.context, parent=self, label="Redo",
+            callback=lambda: self.redo(),
+        )
+        self._context_menu_items["history"] = dcg.MenuItem(
+            self.context, parent=self, label="Drawing History...",
+            callback=lambda: self.show_drawing_history(),
+        )
         self._context_menu_tooltips = {}
         self._add_context_menu_tooltip(
             "collapse",
@@ -524,6 +554,16 @@ class DearCyFi(dcg.Plot):
             self._context_menu_items["overlap"].value = bool(
                 self.label_overlap_debug
             )
+            undo_label = self._drawing_history.undo_label()
+            redo_label = self._drawing_history.redo_label()
+            self._context_menu_items["undo"].label = (
+                f"Undo {undo_label}" if undo_label else "Undo"
+            )
+            self._context_menu_items["undo"].enabled = undo_label is not None
+            self._context_menu_items["redo"].label = (
+                f"Redo {redo_label}" if redo_label else "Redo"
+            )
+            self._context_menu_items["redo"].enabled = redo_label is not None
         finally:
             self._context_menu_syncing = False
 
@@ -1290,6 +1330,483 @@ class DearCyFi(dcg.Plot):
         }
         self.update_last_sample("candles", **values)
 
+    def add_history_listener(self, listener: Callable[[], None]) -> None:
+        if callable(listener) and listener not in self._drawing_history_listeners:
+            self._drawing_history_listeners.append(listener)
+
+    def remove_history_listener(self, listener: Callable[[], None]) -> None:
+        if listener in self._drawing_history_listeners:
+            self._drawing_history_listeners.remove(listener)
+
+    def _notify_history_changed(self) -> None:
+        self._sync_context_menu_state()
+        for listener in tuple(self._drawing_history_listeners):
+            try:
+                listener()
+            except Exception:
+                pass
+
+    def _reserved_drawing_ids(self) -> set[str]:
+        reserved = set()
+        for entry in self._drawing_history.entries:
+            for change in entry.changes:
+                reserved.add(change.id)
+        return reserved
+
+    def clear_history(self) -> None:
+        self._drawing_history.clear()
+        self._notify_history_changed()
+
+    def show_drawing_history(self) -> object:
+        if self._drawing_history_dialog is not None:
+            try:
+                self._drawing_history_dialog._open()
+            except Exception:
+                pass
+            return self._drawing_history_dialog
+        from ._drawing_history_dialog import DrawingHistoryDialog
+        self._drawing_history_dialog = DrawingHistoryDialog(self)
+        self.add_history_listener(self._refresh_drawing_history_dialog)
+        return self._drawing_history_dialog
+
+    def _refresh_drawing_history_dialog(self) -> None:
+        if self._drawing_history_dialog is not None:
+            self._drawing_history_dialog.refresh()
+
+    def dispose_drawing_history_dialog(self) -> None:
+        if self._drawing_history_dialog is not None:
+            self._drawing_history_dialog.dispose()
+            self._drawing_history_dialog = None
+
+    def suspend_history(self):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def suspended():
+            if self._history_suspended:
+                yield self
+                return
+            self._history_suspended = True
+            self._suspend_changed = False
+            try:
+                yield self
+            finally:
+                self._history_suspended = False
+                if self._suspend_changed:
+                    self._drawing_history.clear()
+                    self._notify_history_changed()
+                self._suspend_changed = False
+
+        return suspended()
+
+    def _record_drawing_changes(self, label: str, changes: list[DrawingChange]) -> bool:
+        if self._history_suspended:
+            self._suspend_changed |= any(change.before != change.after for change in changes)
+            return False
+        if self._applying_history:
+            return False
+        changed = self._drawing_history.record(label, changes)
+        if changed:
+            self._notify_history_changed()
+        return changed
+
+    def _notify_drawing_committed(self, tool: InteractiveTool) -> None:
+        if self._applying_history:
+            return
+        from ._chart_state import capture_drawing
+        after = capture_drawing(tool)
+        before = self._committed_record_cache.get(tool.tool_id)
+        index = self._tools.index(tool)
+        if before is not None:
+            if self._history_suspended and before != after:
+                self._suspend_changed = True
+            change = DrawingChange(tool.tool_id, index, before, after)
+            if self._group_edit_changes is not None:
+                if before != after:
+                    self._group_edit_changes.append(change)
+            else:
+                self._record_drawing_changes(f"Edit {tool.tool_id}", [change])
+            self._committed_record_cache[tool.tool_id] = after
+
+    def _select_clicked_drawing(self, tool: InteractiveTool, *, ctrl: bool) -> None:
+        _ACTIVE_CHARTS[self.context] = self
+        if ctrl:
+            self.toggle_drawing_selection(tool.tool_id)
+        else:
+            self.select_drawing(tool.tool_id)
+
+    def _begin_drawing_drag(self, tool: InteractiveTool, is_handle: bool, ctrl: bool) -> None:
+        self._active_drag = True
+        _ACTIVE_CHARTS[self.context] = self
+        self._group_drag_backups = {}
+        if tool.tool_id not in self._selected_tool_ids:
+            if ctrl:
+                self.toggle_drawing_selection(tool.tool_id)
+            else:
+                self.select_drawing(tool.tool_id)
+        if not is_handle:
+            for selected in self._tools:
+                if selected.tool_id in self._selected_tool_ids:
+                    self._group_drag_backups[selected.tool_id] = (
+                        selected.plot_geometry,
+                        selected.source_geometry,
+                    )
+
+    def apply_group_move_delta(self, dx: float, dy: float) -> bool:
+        if len(self._selected_tool_ids) < 2:
+            return False
+        proposed = {}
+        try:
+            for tool in self._tools:
+                if tool.tool_id not in self._selected_tool_ids:
+                    continue
+                if not isinstance(tool, RangeBoxTool):
+                    continue
+                start_plot, start_source = self._group_drag_backups.get(
+                    tool.tool_id,
+                    (tool.plot_geometry, tool.source_geometry),
+                )
+                if dx == 0 and dy == 0:
+                    source = start_source
+                else:
+                    proposed_plot = _box_geometry_from_values(
+                        start_plot.left_time + dx,
+                        start_plot.bottom + dy,
+                        start_plot.right_time + dx,
+                        start_plot.top + dy,
+                    )
+                    source = tool._source_geometry_from_plot(proposed_plot)
+                tool._validate_geometry(source)
+                proposed[tool.tool_id] = (source, tool._project_geometry(source))
+        except (TypeError, ValueError, OverflowError):
+            return False
+        for tool_id, (source, plot) in proposed.items():
+            tool = next(item for item in self._tools if item.tool_id == tool_id)
+            tool._source_geometry = source
+            tool._plot_geometry = plot
+            tool._sync_draw_items()
+        return True
+
+    def commit_group_move(self) -> None:
+        if len(self._selected_tool_ids) < 2:
+            return
+        from ._chart_state import capture_drawing
+        self._group_edit_changes = changes = []
+        try:
+            for tool in self._tools:
+                if tool.tool_id not in self._group_drag_backups:
+                    continue
+                if self._committed_record_cache.get(tool.tool_id) != capture_drawing(tool):
+                    tool._emit_geometry_committed(tool.source_geometry)
+        finally:
+            self._group_edit_changes = None
+        self._record_drawing_changes(
+            f"Move {len(changes)} drawings",
+            changes,
+        )
+
+    def select_drawing(self, tool_id: str) -> None:
+        self._selected_tool_ids = [tool_id]
+        self._sync_selection_visuals()
+
+    def toggle_drawing_selection(self, tool_id: str) -> None:
+        if tool_id in self._selected_tool_ids:
+            self._selected_tool_ids.remove(tool_id)
+        else:
+            self._selected_tool_ids.append(tool_id)
+        self._sync_selection_visuals()
+
+    def clear_drawing_selection(self) -> None:
+        self._selected_tool_ids = []
+        self._sync_selection_visuals()
+
+    def _sync_selection_visuals(self) -> None:
+        selected = set(self._selected_tool_ids)
+        for tool in self._tools:
+            tool.selected = tool.tool_id in selected
+
+    def _prune_selection(self) -> None:
+        live = {tool.tool_id for tool in self._tools}
+        self._selected_tool_ids = [tool_id for tool_id in self._selected_tool_ids if tool_id in live]
+        self._sync_selection_visuals()
+
+    def _apply_drawing_record(self, record: dict[str, object] | None, index: int) -> None:
+        from ._chart_state import restore_drawing
+        if record is None:
+            for tool in tuple(self._tools):
+                if tool.tool_id in {change.id for entry in () for change in ()}:
+                    pass
+            return
+        restore_drawing(self, record, index)
+
+    def undo(self) -> bool:
+        if self._active_drag or not self._drawing_history.undo_available():
+            return False
+        entry = self._drawing_history.entries[self._drawing_history.position - 1]
+        self._applying_history = True
+        try:
+            self._apply_history_entry(entry.changes, backwards=True)
+            self._drawing_history.position -= 1
+        finally:
+            self._applying_history = False
+            self._prune_selection()
+            self._notify_history_changed()
+        return True
+
+    def redo(self) -> bool:
+        if self._active_drag or not self._drawing_history.redo_available():
+            return False
+        entry = self._drawing_history.entries[self._drawing_history.position]
+        self._applying_history = True
+        try:
+            self._apply_history_entry(entry.changes, backwards=False)
+            self._drawing_history.position += 1
+        finally:
+            self._applying_history = False
+            self._prune_selection()
+            self._notify_history_changed()
+        return True
+
+    def _apply_history_entry(self, changes, *, backwards: bool) -> None:
+        target = lambda change: change.before if backwards else change.after
+        removals = [change for change in changes if target(change) is None]
+        restorations = [change for change in changes if target(change) is not None]
+        for change in removals:
+            self._apply_history_change(change, None)
+        for change in sorted(restorations, key=lambda item: item.index):
+            self._apply_history_change(change, target(change))
+
+    def _apply_history_change(self, change: DrawingChange, record: dict[str, object] | None) -> None:
+        existing = next((tool for tool in self._tools if tool.tool_id == change.id), None)
+        if existing is not None and record is not None and record["kind"] == existing.tool_kind:
+            if (isinstance(existing, RangeBoxTool)
+                    and existing.y_axis.name == record["display"]["y_axis"]):
+                display = record["display"]
+                existing._y_axis = getattr(dcg.Axis, display["y_axis"])
+                existing._anchor_tooltips_enabled = bool(record["options"]["anchor_tooltips_enabled"])
+                existing._hit_size = float(record["options"]["hit_size"])
+                existing._min_source_width = float(record["options"]["min_source_width"])
+                existing._min_source_height = float(record["options"]["min_source_height"])
+                existing._source_geometry = existing._validate_geometry(
+                    RangeBoxGeometry(**record["geometry"])
+                )
+                for name in ("line_color", "hover_line_color", "active_line_color",
+                             "fill_color", "hover_fill_color", "active_fill_color"):
+                    setattr(existing, f"_{name}", dcg.color_as_int(tuple(record["display"][name])))
+                existing.refresh_projection()
+                existing._selection_visual_changed()
+                from ._chart_state import capture_drawing
+                self._committed_record_cache[existing.tool_id] = capture_drawing(existing)
+                return
+        if existing is not None:
+            existing.dispose()
+            self._tools.remove(existing)
+            self._tool_ids.remove(existing.tool_id)
+            self._committed_record_cache.pop(existing.tool_id, None)
+        if record is not None:
+            from ._chart_state import restore_drawing
+            restore_drawing(self, record, change.index)
+        self._prune_selection()
+
+    def jump_to(self, position: int) -> bool:
+        if self._active_drag:
+            return False
+        if position == self._drawing_history.position:
+            return True
+        if position < 0 or position > len(self._drawing_history.entries):
+            return False
+        while self._drawing_history.position > position:
+            self.undo()
+        while self._drawing_history.position < position:
+            self.redo()
+        return True
+
+    def delete_drawing(self, tool_id: str) -> bool:
+        tool = next((item for item in self._tools if item.tool_id == tool_id), None)
+        if tool is None:
+            return False
+        from ._chart_state import capture_drawing
+        index = self._tools.index(tool)
+        change = DrawingChange(tool_id, index, capture_drawing(tool), None)
+        tool.dispose()
+        self._tools.remove(tool)
+        self._tool_ids.remove(tool_id)
+        self._committed_record_cache.pop(tool_id, None)
+        self._selected_tool_ids = [item for item in self._selected_tool_ids if item != tool_id]
+        self._sync_selection_visuals()
+        return self._record_drawing_changes(f"Delete {tool_id}", [change])
+
+    def delete_selected_drawings(self) -> bool:
+        if self._active_drag or not self._selected_tool_ids:
+            return False
+        from ._chart_state import capture_drawing
+        changes = []
+        for index, tool in enumerate(list(self._tools)):
+            if tool.tool_id in self._selected_tool_ids:
+                changes.append(DrawingChange(tool.tool_id, index, capture_drawing(tool), None))
+        for change in changes:
+            tool = next((item for item in self._tools if item.tool_id == change.id), None)
+            if tool is not None:
+                tool.dispose()
+                self._tools.remove(tool)
+                self._tool_ids.remove(tool.tool_id)
+                self._committed_record_cache.pop(tool.tool_id, None)
+        self.clear_drawing_selection()
+        if changes:
+            self._record_drawing_changes(
+                f"Delete {len(changes)} drawing{'s' if len(changes) != 1 else ''}",
+                changes,
+            )
+        return bool(changes)
+
+    def copy_selected_drawings(self) -> tuple[dict[str, object], ...]:
+        from ._chart_state import capture_drawing
+        return tuple(
+            capture_drawing(tool)
+            for tool in self._tools
+            if tool.tool_id in self._selected_tool_ids
+        )
+
+    def copy_drawings(self) -> tuple[dict[str, object], ...]:
+        records = self.copy_selected_drawings()
+        if records:
+            _DRAWING_CLIPBOARD[self.context] = tuple(
+                {**record, "geometry": dict(record["geometry"]),
+                 "options": dict(record["options"]), "display": dict(record["display"])}
+                for record in records
+            )
+        return records
+
+    def cut_drawings(self) -> bool:
+        records = self.copy_drawings()
+        return bool(records) and self.delete_selected_drawings()
+
+    def paste_drawings(self) -> tuple[InteractiveTool, ...]:
+        if self.candlestick_plot is None:
+            self._status("Cannot paste drawings: no candles are loaded")
+            return ()
+        records = _DRAWING_CLIPBOARD.get(self.context)
+        if not records:
+            return ()
+        from copy import deepcopy
+        from ._chart_state import restore_drawing
+
+        geometries = [record["geometry"] for record in records]
+        left = min(float(g["left_time"]) for g in geometries)
+        right = max(float(g["right_time"]) for g in geometries)
+        bottom = min(float(g["bottom"]) for g in geometries)
+        top = max(float(g["top"]) for g in geometries)
+        x_min, x_max = float(self.X1.min), float(self.X1.max)
+        y_min, y_max = float(self.Y1.min), float(self.Y1.max)
+        inside = x_min <= left <= x_max or x_min <= right <= x_max
+        count = _PASTE_COUNTS.get((id(self.context), tuple(r["id"] for r in records)), 0)
+
+        if inside:
+            dx = (x_max - x_min) * 0.02 * (count + 1)
+            dy = (y_max - y_min) * 0.02 * (count + 1)
+        else:
+            dx = (x_min + (x_max - x_min) * 0.5) - (left + (right - left) * 0.5)
+            dy = (y_min + (y_max - y_min) * 0.5) - (bottom + (top - bottom) * 0.5)
+
+        changes = []
+        pasted = []
+        self.clear_drawing_selection()
+        for record in records:
+            clone = deepcopy(record)
+            tool_id = self._next_tool_id(clone["kind"])
+            clone["id"] = tool_id
+            geometry = clone["geometry"]
+            geometry["left_time"] = float(geometry["left_time"]) + dx
+            geometry["right_time"] = float(geometry["right_time"]) + dx
+            geometry["bottom"] = float(geometry["bottom"]) + dy
+            geometry["top"] = float(geometry["top"]) + dy
+            index = len(self._tools)
+            tool = restore_drawing(self, clone, index)
+            pasted.append(tool)
+            after = clone
+            changes.append(DrawingChange(tool_id, index, None, after))
+            self._selected_tool_ids.append(tool_id)
+        self._sync_selection_visuals()
+        _PASTE_COUNTS[(id(self.context), tuple(r["id"] for r in records))] = count + 1
+        self._record_drawing_changes(
+            f"Paste {len(pasted)} drawing{'s' if len(pasted) != 1 else ''}",
+            changes,
+        )
+        return tuple(pasted)
+
+    def _status(self, message: str) -> None:
+        if callable(getattr(self, "_on_status", None)):
+            try:
+                self._on_status(message)
+            except Exception:
+                pass
+
+    def route_keyboard_shortcuts(
+        self,
+        *,
+        ctrl_z: bool = False,
+        ctrl_y: bool = False,
+        ctrl_shift_z: bool = False,
+        ctrl_c: bool = False,
+        ctrl_x: bool = False,
+        ctrl_v: bool = False,
+        delete: bool = False,
+    ) -> bool:
+        if self._active_drag:
+            return False
+        try:
+            if getattr(self.context, "is_any_item_active", lambda: False)():
+                return False
+        except Exception:
+            pass
+        if ctrl_z:
+            return self.undo()
+        if ctrl_y or ctrl_shift_z:
+            return self.redo()
+        if ctrl_c:
+            self.copy_drawings()
+            return True
+        if ctrl_x:
+            return self.cut_drawings()
+        if ctrl_v:
+            return bool(self.paste_drawings())
+        if delete:
+            return self.delete_selected_drawings()
+        return False
+
+    def process_context_keyboard(self) -> bool:
+        active = _ACTIVE_CHARTS.get(self.context)
+        if active is not self:
+            return False
+        ctrl = (
+            self.context.is_key_down(dcg.Key.LEFTCTRL)
+            or self.context.is_key_down(dcg.Key.RIGHTCTRL)
+        )
+        try:
+            if getattr(self.context, "is_any_item_active", lambda: False)():
+                return False
+        except Exception:
+            pass
+        if ctrl and self.context.is_key_pressed(dcg.Key.Z, repeat=False):
+            shift = (
+                self.context.is_key_down(dcg.Key.LEFTSHIFT)
+                or self.context.is_key_down(dcg.Key.RIGHTSHIFT)
+            )
+            return self.redo() if shift else self.undo()
+        if ctrl and self.context.is_key_pressed(dcg.Key.Y, repeat=False):
+            return self.redo()
+        if ctrl and self.context.is_key_pressed(dcg.Key.C, repeat=False):
+            self.copy_drawings()
+            return True
+        if ctrl and self.context.is_key_pressed(dcg.Key.X, repeat=False):
+            return self.cut_drawings()
+        if ctrl and self.context.is_key_pressed(dcg.Key.V, repeat=False):
+            return bool(self.paste_drawings())
+        delete_key = getattr(dcg.Key, "DELETE", getattr(dcg.Key, "DEL", None))
+        if delete_key is not None and self.context.is_key_pressed(delete_key, repeat=False):
+            return self.delete_selected_drawings()
+        return False
+
     def register_tool(self, tool: InteractiveTool) -> InteractiveTool:
         if not isinstance(tool, InteractiveTool):
             raise TypeError("tool must implement InteractiveTool")
@@ -1297,6 +1814,14 @@ class DearCyFi(dcg.Plot):
             raise ValueError(f"Tool ID is already registered: {tool.tool_id!r}")
         self._tools.append(tool)
         self._tool_ids.add(tool.tool_id)
+        if not getattr(tool, "disposed", False):
+            try:
+                from ._chart_state import capture_drawing
+                self._committed_record_cache[tool.tool_id] = capture_drawing(tool)
+            except Exception:
+                # Generic tools remain usable until a persistence operation
+                # requires a registered capture handler.
+                pass
         return tool
 
     def _refresh_registered_tools(self) -> None:
@@ -1307,7 +1832,8 @@ class DearCyFi(dcg.Plot):
         while True:
             candidate = f"{tool_kind}-{self._next_tool_number}"
             self._next_tool_number += 1
-            if candidate not in self._tool_ids:
+            reserved = self._reserved_drawing_ids()
+            if candidate not in self._tool_ids and candidate not in reserved:
                 return candidate
 
     def _require_candles_loaded(self) -> PlotCandleStick:
@@ -1410,6 +1936,8 @@ class DearCyFi(dcg.Plot):
                 )
 
         resolved_tool_id = self._next_tool_id("range-box") if tool_id is None else tool_id
+        if tool_id is not None and resolved_tool_id in self._reserved_drawing_ids():
+            raise ValueError(f"Tool ID is reserved by drawing history: {resolved_tool_id!r}")
         resolved_y_axis = candle_plot.y_axis if y_axis is None else y_axis
         resolved_anchor_tooltips = self.anchor_tooltips_enabled if anchor_tooltips_enabled is None else anchor_tooltips_enabled
 
@@ -1430,19 +1958,42 @@ class DearCyFi(dcg.Plot):
         except Exception:
             box.dispose()
             raise
+        from ._chart_state import capture_drawing
+        after = capture_drawing(box)
+        self._record_drawing_changes("Add " + box.tool_id, [
+            DrawingChange(box.tool_id, len(self._tools) - 1, None, after)
+        ])
         return box
 
     def remove_all_boxes(self) -> None:
+        if not self._tools:
+            return
+        from ._chart_state import capture_drawing
+        changes = []
+        before_tools = list(self._tools)
+        for index, tool in enumerate(before_tools):
+            if isinstance(tool, RangeBoxTool):
+                changes.append(DrawingChange(
+                    tool.tool_id, index, capture_drawing(tool), None
+                ))
+        if not changes:
+            return
         remaining_tools: list[InteractiveTool] = []
         remaining_ids: set[str] = set()
         for tool in self._tools:
             if isinstance(tool, RangeBoxTool):
                 tool.dispose()
+                self._committed_record_cache.pop(tool.tool_id, None)
                 continue
             remaining_tools.append(tool)
             remaining_ids.add(tool.tool_id)
         self._tools = remaining_tools
         self._tool_ids = remaining_ids
+        self._prune_selection()
+        self._record_drawing_changes(
+            f"Delete {len(changes)} drawing{'s' if len(changes) != 1 else ''}",
+            changes,
+        )
 
     def get_box_snapshots(self) -> tuple[RangeBoxDiagnosticSnapshot, ...]:
         return tuple(box.diagnostic_snapshot() for box in self.boxes)

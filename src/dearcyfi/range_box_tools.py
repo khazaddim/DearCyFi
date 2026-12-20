@@ -98,6 +98,31 @@ class RangeBoxDiagnosticSnapshot:
 
 class InteractiveTool(ABC):
     @property
+    def selected(self) -> bool:
+        return getattr(self, "_selected", False)
+
+    @selected.setter
+    def selected(self, value: bool) -> None:
+        self._selected = bool(value)
+        hook = getattr(self, "_selection_visual_changed", None)
+        if hook is not None:
+            hook()
+
+    def report_selection_request(self, ctrl: bool = False) -> None:
+        if hasattr(self, "_chart"):
+            if ctrl:
+                self._chart.toggle_drawing_selection(self.tool_id)
+            else:
+                self._chart.select_drawing(self.tool_id)
+
+    def selection_visual_changed(self) -> None:
+        if hasattr(self, "_apply_visual_state"):
+            self._apply_visual_state()
+
+    def apply_group_move_delta(self, dx: float, dy: float, backup) -> bool:
+        return False
+
+    @property
     @abstractmethod
     def tool_id(self) -> str:
         raise NotImplementedError
@@ -212,6 +237,10 @@ def _box_geometry_from_values(
 
 
 class RangeBoxTool(InteractiveTool):
+    def selection_visual_changed(self) -> None:
+        self._apply_visual_state()
+        self._wake_viewport()
+
     def __init__(
         self,
         chart: DearCyFi,
@@ -257,9 +286,14 @@ class RangeBoxTool(InteractiveTool):
         self._drag_origin_role: str | None = None
         self._hover_role: str | None = None
         self._was_dragging = False
+        self._pressed_role: str | None = None
+        self._press_ctrl = False
+        self._press_dragged = False
+        self._selected = False
         self._drag_backup_plot_geometry = self._source_geometry
         self._drag_backup_source_geometry = self._source_geometry
         self._disposed = False
+        self._selection_visual_changed = self.selection_visual_changed
 
         with self._chart:
             self._layer = dcg.DrawInPlot(self._context, axes=(dcg.Axis.X1, self._y_axis))
@@ -276,7 +310,7 @@ class RangeBoxTool(InteractiveTool):
                     self._context,
                     p1=(0.0, 0.0),
                     p2=(0.0, 0.0),
-                    button=dcg.MouseButtonMask.ANY,
+                    button=dcg.MouseButtonMask.LEFT,
                     capture_mouse=True,
                     min_side=max(4.0, self._hit_size * 0.75),
                 )
@@ -285,7 +319,7 @@ class RangeBoxTool(InteractiveTool):
                         self._context,
                         p1=(0.0, 0.0),
                         p2=(0.0, 0.0),
-                        button=dcg.MouseButtonMask.ANY,
+                        button=dcg.MouseButtonMask.LEFT,
                         capture_mouse=True,
                         min_side=self._hit_size,
                     )
@@ -319,9 +353,12 @@ class RangeBoxTool(InteractiveTool):
 
     @anchor_tooltips_enabled.setter
     def anchor_tooltips_enabled(self, value: bool) -> None:
+        previous = self._anchor_tooltips_enabled
         self._anchor_tooltips_enabled = bool(value)
         if not self._anchor_tooltips_enabled:
             self._chart._anchor_tooltip_coordinator.clear_for_tool(self)
+        if previous != self._anchor_tooltips_enabled:
+            self._emit_geometry_committed(self._source_geometry)
 
     @property
     def source_geometry(self) -> RangeBoxGeometry:
@@ -361,6 +398,22 @@ class RangeBoxTool(InteractiveTool):
         self._sync_draw_items()
         self._emit_geometry_committed(validated)
 
+    def set_style(self, **styles) -> None:
+        if not styles:
+            return
+        converted = {}
+        for name, value in styles.items():
+            if name not in ("line_color", "hover_line_color", "active_line_color",
+                            "fill_color", "hover_fill_color", "active_fill_color"):
+                raise ValueError(f"Unsupported range-box style {name!r}")
+            converted[name] = dcg.color_as_int(value)
+        if all(getattr(self, f"_{name}") == value for name, value in converted.items()):
+            return
+        for name, value in converted.items():
+            setattr(self, f"_{name}", value)
+        self._sync_draw_items()
+        self._emit_geometry_committed(self._source_geometry)
+
     def dispose(self) -> None:
         if self._disposed:
             return
@@ -389,10 +442,27 @@ class RangeBoxTool(InteractiveTool):
         return [
             dcg.GotHoverHandler(self._context, callback=lambda _sender, target: self._handle_hover_enter(role, is_anchor, target)),
             dcg.LostHoverHandler(self._context, callback=lambda _sender, target: self._handle_hover_leave(role, is_anchor, target)),
+            dcg.ActivatedHandler(self._context, callback=lambda _sender, _target: self._handle_press(role)),
             dcg.DraggingHandler(self._context, callback=lambda _sender, _target, delta: self._handle_dragging(role, delta)),
             dcg.DraggedHandler(self._context, callback=lambda _sender, _target, delta: self._handle_dragged(role, delta)),
+            dcg.DeactivatedHandler(self._context, callback=lambda _sender, _target: self._handle_release(role)),
             cursor_on_hover,
         ]
+
+    def _handle_press(self, role: str) -> None:
+        self._pressed_role = role
+        self._press_dragged = False
+        self._press_ctrl = (
+            self._context.is_key_down(dcg.Key.LEFTCTRL)
+            or self._context.is_key_down(dcg.Key.RIGHTCTRL)
+        )
+
+    def _handle_release(self, role: str) -> None:
+        if self._pressed_role == role:
+            if not self._press_dragged:
+                self._chart._select_clicked_drawing(self, ctrl=self._press_ctrl)
+            self._pressed_role = None
+            self._press_dragged = False
 
     @staticmethod
     def _cursor_for_role(role: str):
@@ -426,29 +496,49 @@ class RangeBoxTool(InteractiveTool):
             self._active_role = role
             self._hover_role = role
             self._was_dragging = True
-        updated_geometry = self._geometry_from_plot_delta(role, delta)
-        self._source_geometry = updated_geometry
-        self._plot_geometry = self._project_geometry(updated_geometry)
-        self._sync_draw_items()
-        self._emit_geometry_changing(updated_geometry)
-
-    def _handle_dragged(self, role: str, delta) -> None:
-        if self._was_dragging and self._drag_origin_role == role:
+            ctrl = self._press_ctrl if self._pressed_role == role else (
+                self._context.is_key_down(dcg.Key.LEFTCTRL)
+                or self._context.is_key_down(dcg.Key.RIGHTCTRL)
+            )
+            self._press_dragged = True
+            self._chart._begin_drawing_drag(self, role != "move", ctrl)
+        if role == "move" and len(self._chart._group_drag_backups) > 1:
+            self._chart.apply_group_move_delta(delta[0], delta[1])
+        else:
             updated_geometry = self._geometry_from_plot_delta(role, delta)
             self._source_geometry = updated_geometry
             self._plot_geometry = self._project_geometry(updated_geometry)
             self._sync_draw_items()
-            self._emit_geometry_committed(updated_geometry)
-        self._was_dragging = False
-        self._drag_origin_role = None
-        self._active_role = None
-        self._hover_role = self._hover_role if self._hover_role is not None else role
-        self._apply_visual_state()
-        self._wake_viewport()
+        self._emit_geometry_changing(self._source_geometry)
+
+    def _handle_dragged(self, role: str, delta) -> None:
+        try:
+            if self._was_dragging and self._drag_origin_role == role:
+                if role == "move" and len(self._chart._group_drag_backups) > 1:
+                    self._chart.apply_group_move_delta(delta[0], delta[1])
+                    self._chart.commit_group_move()
+                else:
+                    updated_geometry = self._geometry_from_plot_delta(role, delta)
+                    self._source_geometry = updated_geometry
+                    self._plot_geometry = self._project_geometry(updated_geometry)
+                    self._sync_draw_items()
+                    if updated_geometry != self._drag_backup_source_geometry:
+                        self._emit_geometry_committed(updated_geometry)
+        finally:
+            self._chart._active_drag = False
+            self._chart._group_drag_backups.clear()
+            self._was_dragging = False
+            self._drag_origin_role = None
+            self._active_role = None
+            self._hover_role = self._hover_role if self._hover_role is not None else role
+            self._apply_visual_state()
+            self._wake_viewport()
 
     def _geometry_from_plot_delta(self, role: str, delta) -> RangeBoxGeometry:
         dx = _finite_float(float(delta[0]), name="drag delta x")
         dy = _finite_float(float(delta[1]), name="drag delta y")
+        if dx == 0 and dy == 0:
+            return self._drag_backup_source_geometry
         start = self._drag_backup_plot_geometry
 
         if role == "move":
@@ -574,6 +664,10 @@ class RangeBoxTool(InteractiveTool):
         self._wake_viewport()
 
     def _apply_visual_state(self) -> None:
+        if self.selected:
+            self._rect.thickness = 4
+        else:
+            self._rect.thickness = 2
         if self._active_role is not None:
             self._rect.color = self._active_line_color
             self._rect.fill = self._active_fill_color
@@ -594,6 +688,7 @@ class RangeBoxTool(InteractiveTool):
     def _emit_geometry_committed(self, geometry: RangeBoxGeometry) -> None:
         if callable(self._on_geometry_committed):
             self._on_geometry_committed(self, geometry)
+        self._chart._notify_drawing_committed(self)
         self._chart._anchor_tooltip_coordinator.refresh_for_tool(self)
         self._wake_viewport()
 

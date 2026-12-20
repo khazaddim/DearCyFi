@@ -219,7 +219,7 @@ def test_invalid_json_does_not_replace(tmp_path, contents, message):
 
 
 @pytest.mark.parametrize(("change", "message"), [
-    (lambda doc: doc.update(version=2), "unsupported chart version"),
+    (lambda doc: doc.update(version=99), "unsupported chart version"),
     (lambda doc: doc["series"][0].update(kind="future"), r"series\[0\].kind"),
     (lambda doc: doc["series"].append(deepcopy(doc["series"][0])), "duplicate ID"),
     (lambda doc: doc["series"][1].update(id="indicator:fast"), "collides"),

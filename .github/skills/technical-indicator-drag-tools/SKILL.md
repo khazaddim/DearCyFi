@@ -662,3 +662,20 @@ When adapting this for `src/dearcyfi/`:
 The active experimentation area is `examples/TA/TA_PoC.py`.
 
 Earlier plot-owned hit testing was useful for understanding hover and manual containment, but dragging and resizing competed with plot panning. The `draw_draggable.py` pattern is the stronger basis for production TA tools because it combines a class abstraction with invisible-button input capture and cursor feedback.
+
+## Selection and Edit History Contract
+
+Every future interactive tool SHALL implement the chart-owned editing contract:
+
+- expose `selected` state and a distinct selection visual;
+- report selection requests to the chart, including Ctrl state;
+- report one committed edit after a completed drag or setter/style change;
+- suppress committed-edit notifications while history or snapshot restore applies
+  state;
+- implement capture and restore handlers for snapshot and undo/redo support;
+- provide backup geometry and validate a shared group drag when selected.
+
+Handle drags affect only the tool being resized. Body drags on a selected tool
+move all selected tools together. The history engine then records each complete
+drag or setter change once, making undo, redo, copy, cut, paste, and saved
+history available without tool-specific history code.

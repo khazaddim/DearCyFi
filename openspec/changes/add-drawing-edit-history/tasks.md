@@ -1,6 +1,6 @@
 ## 0. Prerequisites
 
-- [ ] 0.1 Archive `add-chart-persistence` so the `chart-persistence` capability exists in `openspec/specs/`, then re-run strict validation for this change.
+- [x] 0.1 Archive `add-chart-persistence` so the `chart-persistence` capability exists in `openspec/specs/`, then re-run strict validation for this change.
 - [ ] 0.2 Promote `examples/ctrl_z_probe.py` findings: confirm Delete, Ctrl+Shift+Z, and Ctrl-held-during-click detection, text-input focus detection (for example, `context.is_any_item_active` or the focused-item state), and whether key handlers or per-frame polling work without editing host render loops. Record the chosen mechanism in `design.md`.
 
 ## 1. History engine
@@ -24,7 +24,7 @@
 
 ## 4. UI
 
-- [ ] 4.1 Add **Undo `<label>`**, **Redo `<label>`**, and **Drawing History...** to the right-click menu, with enabled state synced from history.
+- [x] 4.1 Add **Undo `<label>`**, **Redo `<label>`**, and **Drawing History...** to the right-click menu, with enabled state synced from history.
 - [ ] 4.2 Add `src/dearcyfi/_drawing_history_dialog.py`: a single non-modal chart-owned dialog. Its **Active Tools** section has rows with ID, kind, geometry summary, and selected marker, a per-row Delete button, and a confirmed Delete All Tools button. Its **History** section has an initial-state row, entries, current-position highlight, dimmed redo rows, click-to-jump, Undo, Redo, and a confirmed Clear History clearly distinct from Delete All Tools. Both sections refresh live. Dispose the dialog with the chart and after Open.
 - [ ] 4.3 Add demo technical-analysis hints for selection, group move, Delete, and the history dialog, and keep provider widgets unaffected.
 
@@ -33,7 +33,7 @@
 - [ ] 5.1 Bump `VERSION` to 2, add the `history` validator using existing drawing validators, add consistency checks, and add an explicit v1-to-v2 migration. Validate history separately after the drawings so that a history problem only discards history.
 - [ ] 5.2 Capture history in `_chart_state.py` and restore it, including position and reserved IDs, in the staging transaction. Roll back on failure.
 - [ ] 5.3 On a discarded history, emit `DrawingHistoryDiscardedWarning` and status feedback, and atomically write the JSON diagnostic report (all failures, replay trace, saved drawings, raw history) to the configurable diagnostics directory. Log through `dearcyfi.history`. Report-writing failures must not fail the open.
-- [ ] 5.4 Make `suspend_history()` clear history on exit if any drawing changed while suspended.
+- [x] 5.4 Make `suspend_history()` clear history on exit if any drawing changed while suspended.
 
 ## 6. Documentation and skills
 

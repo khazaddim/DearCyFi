@@ -18,6 +18,7 @@ from .core import DearCyFi, _CandleSeriesAdapter
 from .DCG_Candle_Utils import PlotCandleStick
 from .econometric_series import PlotEconometricSeries
 from .range_box_tools import RangeBoxGeometry, RangeBoxTool
+from ._drawing_history import DrawingHistory
 
 log = logging.getLogger(__name__)
 _DIAGNOSTICS = ("_diag_extents_series", "_diag_overlaps_series", "_diag_date_context_series")
@@ -197,6 +198,15 @@ _INDICATOR_CAPTURE = {SMA: _capture_sma}
 _DRAWING_CAPTURE = {RangeBoxTool: _capture_range_box}
 
 
+def capture_drawing(tool):
+    handler = _DRAWING_CAPTURE.get(type(tool))
+    if handler is None or tool.disposed:
+        raise ChartPersistenceError(
+            f"drawing {tool.tool_id!r}: unsupported or disposed {tool.tool_kind}"
+        )
+    return handler(tool)
+
+
 def _range(axis):
     limits = (axis.min, axis.max)
     if not (axis.state.visible or axis.no_initial_fit or limits != (0.0, 1.0)):
@@ -258,6 +268,7 @@ def capture_chart(chart: DearCyFi, *, validate: bool = True) -> ChartDocument:
         attached = set(children)
         document: ChartDocument = {
             "format": FORMAT, "version": VERSION,
+            "history": chart._drawing_history.capture(),
             "chart": {
                 "axes": axes,
                 "legend": {
@@ -350,9 +361,31 @@ _INDICATOR_RESTORE = {"sma": _restore_sma}
 _DRAWING_RESTORE = {"range-box": _restore_range_box}
 
 
+def restore_drawing(chart, record, index=None):
+    kind = record["kind"]
+    handler = _DRAWING_RESTORE.get(kind)
+    if handler is None:
+        raise ChartPersistenceError(f"drawing {record['id']!r}: unsupported kind {kind!r}")
+    existing = next((tool for tool in chart.tools if tool.tool_id == record["id"]), None)
+    if existing is not None:
+        existing.dispose()
+        chart._tools.remove(existing)
+        chart._tool_ids.remove(existing.tool_id)
+        chart._committed_record_cache.pop(existing.tool_id, None)
+    before_count = len(chart._tools)
+    handler(chart, record)
+    tool = chart._tools[-1]
+    if index is not None:
+        chart._tools.remove(tool)
+        chart._tools.insert(max(0, min(index, len(chart._tools))), tool)
+    chart._committed_record_cache[tool.tool_id] = capture_drawing(tool)
+    return tool
+
+
 def _prepare(chart, stage, document):
     view = document["chart"]
     time = view["time"]
+    stage._drawing_history = DrawingHistory.from_capture(document["history"])
     stage._vectorized_collapse = time["vectorized"]
     stage._anchor_tooltips_enabled = view["anchor_tooltips_enabled"]
     stage.date_context_max_gap_px = chart.date_context_max_gap_px
@@ -455,11 +488,18 @@ def _publish(chart, stage, view):
         old_ticks = _properties(chart.X1, _TICKS)
         old_legend = _properties(chart.legend_config, _LEGEND)
         old_plot = _properties(chart, (*_NATIVE_TIME, "no_legend"))
+        old_history = chart._drawing_history.capture()
+        old_selection = list(chart._selected_tool_ids)
         old_menu = {key: chart._context_menu_items[key].value for key in
                     ("collapse", "vectorized", "source", "date_labels", "date_debug", "overlap")}
         try:
             chart.children = [child for child in old_children if child not in managed] + new_children
             _configure(chart, _properties(stage, (*_CONTENTS, "_horizontal_bars_id")))
+            chart._drawing_history = stage._drawing_history
+            chart._committed_record_cache = {
+                tool.tool_id: capture_drawing(tool) for tool in chart.tools
+            }
+            chart.clear_drawing_selection()
             chart._indicator_manager.chart = chart
             if chart.candlestick_plot is not None:
                 chart._time_series["candles"].series.chart = chart
@@ -481,6 +521,11 @@ def _publish(chart, stage, view):
                 _configure(chart, old_plot)
                 for key, value in old_menu.items():
                     chart._context_menu_items[key].value = value
+                chart._drawing_history = DrawingHistory.from_capture(old_history)
+                chart._selected_tool_ids = old_selection
+                chart._committed_record_cache = {
+                    tool.tool_id: capture_drawing(tool) for tool in chart.tools
+                }
                 stage.children = new_children
             except Exception as rollback_error:
                 raise ChartPersistenceError(f"chart publication failed and rollback failed: {rollback_error}") from exc
@@ -525,6 +570,7 @@ def restore_validated_chart(chart: DearCyFi, document: ChartDocument, *, publish
             publish(lambda: _publish(chart, stage, document["chart"]))
     finally:
         stage.delete_item()
+    chart.dispose_drawing_history_dialog()
     if chart.on_chart_restored is not None:
         try:
             chart.on_chart_restored(chart)

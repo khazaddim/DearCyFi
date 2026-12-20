@@ -14,6 +14,19 @@ If you cloned this repo without submodules, initialize it with:
 git submodule update --init --recursive
 ```
 
+To run the standalone date-context repro with the custom DearCyGui environment
+(`.venv-dcg`), use the PowerShell launcher from the repository root:
+
+```powershell
+.\run_date_context_repro.ps1
+.\run_date_context_repro.ps1 --headless --repair compare
+.\run_date_context_repro.ps1 --help
+```
+
+The launcher forwards repro arguments and uses `.venv-dcg` without requiring
+activation. Omit `--headless` to open the interactive viewport. The **Lock axes
+(pan/zoom)** checkbox locks or unlocks both chart axes; it starts checked.
+
 ## Install
 
 Editable install for development:
@@ -232,6 +245,26 @@ calls, source changes, data replacement, restoration, and collapse failures.
 Gap reports and programmatic collapse actions use the chart's `on_status`
 callback.
 
+### Drawing selection and edit history
+
+**Work in progress:** Keyboard routing, pointer selection, group movement,
+clipboard placement, and the history dialog are not yet fully implemented or
+verified. Do not rely on the shortcuts below until this change is complete.
+
+Click an interactive drawing to select it; Ctrl+click adds or removes it from
+the selection. Dragging a selected drawing moves the selected group; dragging a
+handle resizes only that drawing. The chart-right-click menu provides Undo,
+Redo, and **Drawing History...**.
+
+- `Ctrl+Z`: undo
+- `Ctrl+Y` or `Ctrl+Shift+Z`: redo
+- `Ctrl+C` / `Ctrl+X` / `Ctrl+V`: copy, cut, paste
+- `Delete`: delete selected drawings
+
+The clipboard is shared only by charts in the same DearCyGui context and is
+not saved. Text fields suppress drawing shortcuts. History keeps up to 1,000
+entries by default and warns above 800 entries.
+
 ## Chart Snapshots
 
 Right-click a DearCyFi chart and choose **Save Chart...** or **Open Chart...**
@@ -267,11 +300,17 @@ a successful replacement, so your application can rebind controls and stop
 stale producers. Validation raises `ChartPersistenceError` (a `ValueError`);
 file access and overwrite errors raise `OSError` subclasses.
 
+Version 2 snapshots include undo/redo history and the current history position.
+Valid version 1 files open once with an empty history and save as version 2.
+If saved history is malformed or inconsistent, the drawings still open at their
+saved geometry with history discarded; DearCyFi warns and writes a JSON
+diagnostic report to the history diagnostics directory.
+
 A version 1 file is a strict UTF-8 JSON object with `format: "dearcyfi-chart"`,
 `version: 1`, `chart`, and ordered `series`, `indicators`, and `drawings` arrays.
 It is limited to **64 MiB**, including JSON syntax and whitespace. Each item has
 a stable `id` and `kind`; see the
-[field reference](openspec/changes/add-chart-persistence/design.md#version-1-field-reference)
+[field reference](openspec/changes/archive/2026-11-29-add-chart-persistence/design.md#version-1-field-reference)
 for the exact keys. The supported kinds are:
 
 | Kind | Stored data and presentation |

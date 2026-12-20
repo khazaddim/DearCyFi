@@ -2,6 +2,13 @@ from .core import DearCyFi
 from ._chart_document import ChartDocument, ChartPersistenceError
 from .range_box_tools import InteractiveTool, RangeBoxDiagnosticSnapshot, RangeBoxGeometry, RangeBoxTool, ToolAnchor
 from .econometric_series import PlotEconometricSeries
+from ._drawing_history import (
+	DrawingChange,
+	DrawingHistory,
+	DrawingHistoryCapacityWarning,
+	DrawingHistoryDiscardedWarning,
+	DrawingHistoryEntry,
+)
 from .candle_indicators import (
 	CandleIndicatorManager,
 	CandleSnapshot,
@@ -26,6 +33,11 @@ __all__ = [
 	"RangeBoxGeometry",
 	"RangeBoxTool",
 	"ToolAnchor",
+	"DrawingChange",
+	"DrawingHistory",
+	"DrawingHistoryCapacityWarning",
+	"DrawingHistoryDiscardedWarning",
+	"DrawingHistoryEntry",
 	"CandleIndicatorManager",
 	"CandleSnapshot",
 	"Indicator",
