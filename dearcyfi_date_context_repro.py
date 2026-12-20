@@ -21,10 +21,10 @@ END = "2025-07-31"
 AXIS_PIXELS = 1742
 
 
-def make_chart(context, repair=True):
+def make_chart(context, repair=True, iso8601=False):
     chart = DearCyFi(
         context, label="Date context repro (no candles)", width=-1, height=-100,
-        use_local_time=False, use_iso8601=False,
+        use_local_time=False, use_iso8601=iso8601,
         apply_date_context_labels=repair,
     )
     chart.X1.label = "Publication date (UTC)"
@@ -68,6 +68,7 @@ def main():
     parser.add_argument("--headless", action="store_true", help="Print locator output without opening a viewport.")
     parser.add_argument("--repair", choices=("on", "off", "compare"), default="compare",
                         help="Date-context repair mode (default: compare).")
+    parser.add_argument("--iso8601", action="store_true", help="Use year-first ISO date labels.")
     parser.add_argument("--start", default=START)
     parser.add_argument("--end", default=END)
     parser.add_argument("--pixels", type=int, default=AXIS_PIXELS, help="Headless axis width in pixels.")
@@ -78,7 +79,7 @@ def main():
     if args.headless:
         for repair in ((True, False) if args.repair == "compare" else (args.repair == "on",)):
             context = dcg.Context()
-            chart = make_chart(context, repair=repair)
+            chart = make_chart(context, repair=repair, iso8601=args.iso8601)
             labels = snapshot(chart, args.start, args.end, args.pixels)
             print(f"repair={'on' if repair else 'off'}; axis pixels={args.pixels}")
             show_snapshot(labels)
@@ -92,7 +93,7 @@ def main():
         with dcg.Window(context, primary=True):
             dcg.Text(context, value="Screenshot scale: Jul 8-31, 2025; 1,742 axis pixels; no candles.")
             dcg.Text(context, value="Use the checkbox or the chart's Diagnostics menu to compare.")
-            chart = make_chart(context, repair=args.repair != "off")
+            chart = make_chart(context, repair=args.repair != "off", iso8601=args.iso8601)
             dcg.Checkbox(
                 context, label="Apply date-context labels",
                 value=chart.apply_date_context_labels,

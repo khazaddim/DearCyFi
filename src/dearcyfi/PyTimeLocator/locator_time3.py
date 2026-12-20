@@ -758,13 +758,13 @@ def format_date_part(t: ImPlotTime, fmt: int, *, use_local_time: bool, use_iso86
 
     if use_iso8601:
         if fmt == DATE_DAY_MO:
-            return f"--{mon:02d}-{day:02d}"
+            return f"{mon:02d}-{day:02d}"
         if fmt == DATE_DAY_MO_YR:
             return f"{year:d}-{mon:02d}-{day:02d}"
         if fmt == DATE_MO_YR:
             return f"{year:d}-{mon:02d}"
         if fmt == DATE_MO:
-            return f"--{mon:02d}"
+            return f"{mon:02d}"
         if fmt == DATE_YR:
             return f"{year:d}"
         return ""

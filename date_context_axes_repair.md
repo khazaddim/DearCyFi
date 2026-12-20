@@ -98,6 +98,10 @@ The date context label format depends on the current `unit0` locator scale:
 | month | year, for example `2024` |
 | year | no repair |
 
+With `use_iso8601=True`, dates are year-first and zero-padded: for example,
+`2025-07-09`, `2025-07`, `07-09`, and `07`. Abbreviated month/day and month
+labels omit the leading dashes; the default non-ISO style is unchanged.
+
 When the x-axis is collapsed, the repair pass expands the collapsed x-position back into real time before formatting the context label. This keeps repaired labels aligned with the original calendar time rather than the compressed chart coordinate.
 
 ## Public Controls

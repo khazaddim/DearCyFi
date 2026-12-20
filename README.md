@@ -20,12 +20,15 @@ To run the standalone date-context repro with the custom DearCyGui environment
 ```powershell
 .\run_date_context_repro.ps1
 .\run_date_context_repro.ps1 --headless --repair compare
+.\run_date_context_repro.ps1 --headless --iso8601
 .\run_date_context_repro.ps1 --help
 ```
 
 The launcher forwards repro arguments and uses `.venv-dcg` without requiring
 activation. Omit `--headless` to open the interactive viewport. The **Lock axes
 (pan/zoom)** checkbox locks or unlocks both chart axes; it starts checked.
+`--iso8601` enables year-first labels: `2025-07-09` for full dates and `07-09`
+for month/day-only ticks, without leading dashes.
 
 ## Install
 
