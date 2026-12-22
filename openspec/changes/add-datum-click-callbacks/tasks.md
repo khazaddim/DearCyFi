@@ -12,5 +12,6 @@
 
 - [ ] 3.1 Add focused tests for payloads and index alignment with missing/duplicate observations, collapse/restore, raw/zero/missing volume, and queued events across replacement, streaming edits, unregistration, callback changes and snapshot restore.
 - [ ] 3.2 Add rendered input coverage for tooltips on/off, overlapping targets, a secondary Y axis, legend-hidden and clipped hits, cancellation and non-primary clicks, and preservation of pan, zoom, context menus and tool gestures. Run the relevant tooltip, series, collapse, streaming, interactive-tool and persistence regression tests.
-- [ ] 3.3 Document the API, queue and positional lookup contract in the README. Add a provider-neutral demo that displays the clicked point or candle and demonstrates app-owned row lookup.
-- [ ] 3.4 Run `openspec validate add-datum-click-callbacks --strict --no-interactive` before marking the change complete.
+- [ ] 3.3 Add a provider-neutral `DatumInspector` widget to the demo's control pane. Wire it to candle and toy weekly liquidity clicks and demo-owned positional metadata; show the event identity and raw values, explicitly distinguish absent volume, and clear or mark stale information on replacement/removal/restore.
+- [ ] 3.4 Add focused demo tests for initial state, candle and toy point inspection, duplicate timestamps resolved by index, stale display after data replacement/removal/restore, and preserving the prior valid display on irrelevant gestures. Document the manual demo path and the API, queue, and positional lookup contract in the README.
+- [ ] 3.5 Run `openspec validate add-datum-click-callbacks --strict --no-interactive` before marking the change complete.

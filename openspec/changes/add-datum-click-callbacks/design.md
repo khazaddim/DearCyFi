@@ -43,6 +43,15 @@ Use frozen dataclasses with Python scalar values. Keep raw volume distinct from 
 - **Lookup by timestamp, pointer X, or tooltip text:** ambiguous for duplicate timestamps, collapsed coordinates, formatted values, and disabled tooltips.
 - **Persistent row IDs or custom payloads in DearCyFi:** unnecessary for positional lookup and would couple the library to host data and persistence. Hosts own durable IDs.
 
+## Demo: Datum Inspector
+
+Add a `DatumInspector` demo widget in `examples/DearCyFi_Demo/` and a visible-by-default **Datum Inspector** section in the demo's control pane. Keep it provider-neutral: the host supplies an event and an optional resolved record; the widget only presents them. Install the chart's click callback in the demo, alongside its existing restore callback, and wire both the built-in candles and registered toy weekly liquidity series to it. The demo should not depend on the Howell project or on private drawing children.
+
+- Initially show a prompt to click a candle or toy liquidity point. Show `series_id`, input index, source time (UTC and raw POSIX seconds), rendered X, and a labeled value or OHLCV payload. Distinguish omitted volume from zero; do not report the normalized volume bar height as raw volume.
+- For a candle, resolve demo-owned metadata aligned to the current input arrays (for example, the selected toy symbol and candle index label when available). For a toy liquidity point, resolve the dataset identity and weekly row metadata (for example, dataset, seed, and UTC observation date); do not use the chart's tooltip or timestamp as a record key.
+- The latest valid click replaces the panel contents. An empty-space click, hover, drag, or failed lookup must not present a different datum as if it were the clicked record. Clear or explicitly mark a previous inspection stale when its series is replaced, removed, or restored; a restore may show a new record only after another click. The demo should make absent metadata explicit without hiding an otherwise valid event.
+- Keep the panel separate from the provider controls and from persistent chart selection. The toy econometric series can be loaded through the existing provider widget; include a short manual test path showing both candle and toy liquidity clicks, plus reload/restore behavior. No external data dependency or new provider API is needed.
+
 ## Howell Follow-up (Separate Repository)
 
 The diagnostic chart already registers `"full"` and `"flash"` and formats tooltips with a publication-date lookup. For navigation, build per-series arrays aligned with the plotted inputs that retain `source_id`, `attempt_id`, `row_id`, and `column_ordinal`. The plotted publication date is not the observation date, and neither is a unique report key.

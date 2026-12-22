@@ -94,9 +94,21 @@ In-place restore SHALL retain the live callback, invalidate old targets, and ena
 
 ### Requirement: Host Datum Lookup Documentation
 
-Documentation SHALL show how to use `(series_id, index)` to look up app-owned records aligned with the input arrays, explain that the index is not durable across data replacement or reordering, and describe updating the mapping after restore and dispatching to the host's UI context when necessary. A provider-neutral demo SHALL show clicked point and candle details without reading private hit targets.
+Documentation SHALL show how to use `(series_id, index)` to look up app-owned records aligned with the input arrays, explain that the index is not durable across data replacement or reordering, and describe updating the mapping after restore and dispatching to the host's UI context when necessary. The demo SHALL provide a dedicated, provider-neutral Datum Inspector widget that shows clicked candle and toy weekly liquidity point details without reading private hit targets.
 
 #### Scenario: Resolve an app record from a clicked observation
 - **WHEN** a host follows the documented pattern for two records with the same timestamp
 - **THEN** the callback can resolve the exact input record for each separately hittable observation
 - **AND** lookup does not depend on formatted text, a timestamp key, or access to a drawing child
+
+#### Scenario: Inspect a candle and a toy liquidity point
+- **WHEN** the user clicks a candle and then a point of the toy weekly liquidity series in the demo
+- **THEN** the inspector shows the latest event's registration ID, input index, source time, rendered X, and raw OHLCV or scalar value
+- **AND** it resolves and shows demo-owned candle or toy series metadata using the registration ID and index
+- **AND** missing volume is distinguishable from an explicitly supplied zero
+
+#### Scenario: Keep inspection aligned with current demo data
+- **WHEN** the user hovers or performs an ineligible gesture, or the inspected series is replaced, removed, or restored
+- **THEN** an ineligible gesture does not overwrite the latest valid inspection
+- **AND** replacement, removal, or restore clears or explicitly marks the old inspection stale rather than presenting it as current
+- **AND** the demo does not require an external provider or private drawing-item access
