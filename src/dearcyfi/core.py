@@ -13,6 +13,7 @@ import weakref
 from .PyTimeLocator import locator_time3
 from .DCG_Candle_Utils import PlotCandleStick
 from ._chart_document import ChartDocument, read_document, validate_document, write_document
+from ._datum_clicks import _DatumClickDispatcher, _DatumFrameHandler, DatumClickEvent
 from .candle_utils.gap_utils import GapCollapseManager
 from .candle_indicators import CandleIndicatorManager
 from .range_box_tools import AnchorTooltipCoordinator, InteractiveTool, RangeBoxDiagnosticSnapshot, RangeBoxGeometry, RangeBoxTool, _box_geometry_from_values
@@ -79,6 +80,7 @@ class _CandleSeriesAdapter:
             "lows": np.asarray(self.candle.lows, dtype=float).copy(),
             "closes": np.asarray(self.candle.closes, dtype=float).copy(),
             "volumes": np.asarray(self.candle.volumes, dtype=float).copy(),
+            "raw_volumes": self.candle.raw_volumes,
             "time_counts": (
                 []
                 if self.candle.time_counts is None
@@ -93,6 +95,8 @@ class _CandleSeriesAdapter:
         prepared = self.capture()
         if not len(prepared["volumes"]):
             prepared["volumes"] = np.zeros_like(prepared["source_dates"])
+        if not len(prepared["raw_volumes"]):
+            prepared["raw_volumes"] = np.full_like(prepared["source_dates"], np.nan)
         prepared["source_dates"] = np.append(prepared["source_dates"], timestamp)
         prepared["dates"] = np.append(prepared["dates"], timestamp)
         for field, value_name in (
@@ -100,9 +104,10 @@ class _CandleSeriesAdapter:
             ("highs", "high"),
             ("lows", "low"),
             ("closes", "close"),
-            ("volumes", "volume"),
         ):
             prepared[field] = np.append(prepared[field], float(values[value_name]))
+        prepared["volumes"] = np.append(prepared["volumes"], float(values.get("volume", 0.0)))
+        prepared["raw_volumes"] = np.append(prepared["raw_volumes"], float(values.get("volume", np.nan)))
         if prepared["time_counts"]:
             prepared["time_counts"].append([])
         return prepared
@@ -111,9 +116,13 @@ class _CandleSeriesAdapter:
         prepared = self.capture()
         if "volume" in values and not len(prepared["volumes"]):
             prepared["volumes"] = np.zeros_like(prepared["source_dates"])
+        if "volume" in values and not len(prepared["raw_volumes"]):
+            prepared["raw_volumes"] = np.full_like(prepared["source_dates"], np.nan)
         for field, value in values.items():
             array_name = "volumes" if field == "volume" else field + "s"
             prepared[array_name][-1] = float(value)
+            if field == "volume":
+                prepared["raw_volumes"][-1] = float(value)
         return prepared
 
     def publish(self, prepared: dict[str, object]) -> None:
@@ -128,6 +137,7 @@ class _CandleSeriesAdapter:
             time_counts=prepared["time_counts"],
             refresh_formatter=False,
             refresh_volume_weight=False,
+            raw_volumes=prepared["raw_volumes"],
         )
 
 
@@ -171,6 +181,7 @@ class DearCyFi(dcg.Plot):
         *,
         on_status=None,
         on_chart_restored: Callable[["DearCyFi"], None] | None = None,
+        on_datum_click: Callable[[DatumClickEvent], None] | None = None,
         collapsed_time_cursor_tag: bool = True,
         cursor_tag_formatter: locator_time3.DateTimeSpec | Callable[[float], str] | None = None,
         cursor_tag_bullish_color=(0, 255, 0, 255),
@@ -241,6 +252,8 @@ class DearCyFi(dcg.Plot):
 
         self._gap_manager = GapCollapseManager()
         self._time_series: dict[str, TimeSeriesRegistration] = {}
+        self._datum_clicks = _DatumClickDispatcher(self)
+        self.on_datum_click = on_datum_click
         self._plot_dates_by_id: dict[str, np.ndarray] = {}
         self._time_series_sorted: dict[str, bool] = {}
         self._stream_cadences: dict[str, float] = {}
@@ -324,6 +337,7 @@ class DearCyFi(dcg.Plot):
         if not _snapshot_staging:
             self.handlers += [
                 dcg.AxesResizeHandler(context, callback=self.axes_resize_callback),
+                _DatumFrameHandler(context, self._datum_clicks),
             ]
             self.cursor_tag_enabled = collapsed_time_cursor_tag
 
@@ -742,6 +756,15 @@ class DearCyFi(dcg.Plot):
     def time_series_ids(self) -> tuple[str, ...]:
         return tuple(self._time_series)
 
+    @property
+    def on_datum_click(self) -> Callable[[DatumClickEvent], None] | None:
+        """Optional callback receiving one immutable event per completed datum click."""
+        return self._datum_clicks.listener
+
+    @on_datum_click.setter
+    def on_datum_click(self, listener: Callable[[DatumClickEvent], None] | None) -> None:
+        self._datum_clicks.set_listener(listener)
+
     def get_time_series(self, series_id: str):
         """Return the registered series for an ID (the candle plot for 'candles')."""
         series = self._time_series[series_id].series
@@ -848,8 +871,10 @@ class DearCyFi(dcg.Plot):
         if replace and series_id in self._time_series:
             self.restore_time_chart()
             self._stream_cadences.pop(series_id, None)
+        previous = self._time_series.get(series_id)
         source_dates = np.asarray(series.source_dates, dtype=float)
         self._time_series[series_id] = TimeSeriesRegistration(series, in_gap, mutation_adapter)
+        self._datum_clicks.registration_changed(previous, self._time_series[series_id])
         self._plot_dates_by_id[series_id] = source_dates.copy()
         self._time_series_sorted[series_id] = bool(
             source_dates.size < 2 or np.all(np.diff(source_dates) >= 0)
@@ -949,8 +974,6 @@ class DearCyFi(dcg.Plot):
                 if not np.isfinite(number):
                     raise ValueError(f"{name} must be a finite number")
                 normalized[name] = number
-            if append and "volume" not in normalized:
-                normalized["volume"] = 0.0
             return normalized
         if set(values) != {"value"} or values["value"] is None:
             raise ValueError("Scalar econometric samples require exactly one numeric 'value' field")
@@ -1296,17 +1319,12 @@ class DearCyFi(dcg.Plot):
         high: float,
         low: float,
         close: float,
-        volume: float = 0.0,
+        volume: float | None = None,
     ) -> None:
-        self.append_sample(
-            "candles",
-            timestamp=timestamp,
-            open=open,
-            high=high,
-            low=low,
-            close=close,
-            volume=volume,
-        )
+        values = {"open": open, "high": high, "low": low, "close": close}
+        if volume is not None:
+            values["volume"] = volume
+        self.append_sample("candles", timestamp=timestamp, **values)
 
     def update_last_candle(
         self,
@@ -2026,7 +2044,9 @@ class DearCyFi(dcg.Plot):
         was_source = series_id == self._collapse_source_id
         if was_source:
             self.restore_time_chart()
+        previous = self._time_series[series_id]
         del self._time_series[series_id]
+        self._datum_clicks.registration_changed(previous)
         self._plot_dates_by_id.pop(series_id, None)
         self._time_series_sorted.pop(series_id, None)
         self._stream_cadences.pop(series_id, None)
@@ -2326,6 +2346,7 @@ class DearCyFi(dcg.Plot):
                 "lows": np.asarray(self.candlestick_plot.lows, dtype=float).copy(),
                 "closes": np.asarray(self.candlestick_plot.closes, dtype=float).copy(),
                 "volumes": np.asarray(self.candlestick_plot.volumes, dtype=float).copy(),
+                "raw_volumes": self.candlestick_plot.raw_volumes,
                 "y_axis": getattr(self.candlestick_plot, "y_axis", dcg.Axis.Y1),
                 "index": np.asarray(self.index).copy(),
                 "index_is_default": bool(self._index_is_default),
@@ -2337,6 +2358,7 @@ class DearCyFi(dcg.Plot):
         new_lows = np.asarray(lows, dtype=float)
         new_closes = np.asarray(closes, dtype=float)
         new_volume = np.zeros_like(new_dates, dtype=float) if volume is None else np.asarray(volume, dtype=float)
+        raw_volume = np.full_like(new_dates, np.nan) if volume is None else new_volume
         prepared_indicator_states = None
         if self._indicator_manager.indicator_ids:
             prepared = {
@@ -2377,6 +2399,7 @@ class DearCyFi(dcg.Plot):
                         lows=self.lows,
                         highs=self.highs,
                         volumes=self.volume,
+                        raw_volumes=raw_volume,
                         volume_kwargs=(volume_kwargs or {}),
                         label=candle_label,
                         weight=candle_weight,
@@ -2393,6 +2416,7 @@ class DearCyFi(dcg.Plot):
                     lows=self.lows,
                     highs=self.highs,
                     volumes=self.volume,
+                    raw_volumes=raw_volume,
                 )
             if prepared_indicator_states is not None:
                 prepared = {
@@ -2429,6 +2453,7 @@ class DearCyFi(dcg.Plot):
                         lows=old_candle_state["lows"],
                         highs=old_candle_state["highs"],
                         volumes=old_candle_state["volumes"],
+                        raw_volumes=old_candle_state["raw_volumes"],
                     )
                     self._indicator_manager.publish_candle_state(old_candle_state)
                     self._gap_manager.reset(old_candle_state["source_dates"])

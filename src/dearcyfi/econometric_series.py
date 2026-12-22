@@ -6,6 +6,7 @@ import dearcygui as dcg
 import numpy as np
 
 from ._series_tooltips import _DrawnHoverCondition
+from ._datum_clicks import _DatumTargetHandler, DatumClickEvent, PointDatum
 
 _SUPPORTED_Y_AXES = (dcg.Axis.Y1, dcg.Axis.Y2, dcg.Axis.Y3)
 _LEGACY_OPTIONS = ("line_kwargs", "marker_kwargs")
@@ -115,6 +116,9 @@ class PlotEconometricSeries(dcg.DrawInPlot):
         self._values = numeric_values
         self._markers = bool(markers)
         self._tooltip = bool(tooltip)
+        self._datum_click_enabled = False
+        self._datum_targets = {}
+        self._datum_handler = _DatumTargetHandler(context, self)
         self._time_formatter = time_formatter or self._default_time_formatter
         self._value_formatter = value_formatter or self._default_value_formatter
         self._line_color = line_color
@@ -157,6 +161,7 @@ class PlotEconometricSeries(dcg.DrawInPlot):
     def render(self) -> None:
         """Rebuild all drawing primitives from the current plot dates and values."""
         self._clear_active_tooltip()
+        self._datum_targets = {}
         self.children = [child for child in self.children if isinstance(child, dcg.uiItem)]
         runs = self._finite_runs()
         buttons = []
@@ -189,27 +194,45 @@ class PlotEconometricSeries(dcg.DrawInPlot):
                             fill=self._marker_color,
                             thickness=-1.0,
                         )
-            if self._tooltip:
+            if self._tooltip or self._datum_click_enabled:
                 for run in runs:
                     for i in run:
                         point = (float(self._plot_dates[i]), float(self._values[i]))
-                        buttons.append(
-                            dcg.DrawInvisibleButton(
-                                self.context,
-                                button=0,
-                                p1=point,
-                                p2=point,
-                                min_side=TOOLTIP_HIT_SIZE,
-                                user_data=(float(self._source_dates[i]), float(self._values[i])),
-                            )
+                        button = dcg.DrawInvisibleButton(
+                            self.context,
+                            button=0,
+                            p1=point,
+                            p2=point,
+                            min_side=TOOLTIP_HIT_SIZE,
+                            user_data=(float(self._source_dates[i]), float(self._values[i])),
                         )
+                        buttons.append(button)
+                        self._datum_targets[button] = int(i)
         if buttons:
             handlers = [
                 dcg.GotHoverHandler(self.context, callback=self._tooltip_handler),
                 dcg.LostHoverHandler(self.context, callback=self._tooltip_lost_handler),
+                self._datum_handler,
             ]
             for button in buttons:
                 button.handlers = handlers
+
+    def _set_datum_click_enabled(self, enabled: bool) -> None:
+        if self._datum_click_enabled != enabled:
+            self._datum_click_enabled = enabled
+            if not self._tooltip:
+                self.render()
+
+    def _datum_click_event(self, target, series_id: str) -> DatumClickEvent | None:
+        index = self._datum_targets.get(target)
+        if index is None:
+            return None
+        source = float(self._source_dates[index])
+        plot_x = float(self._plot_dates[index])
+        value = float(self._values[index])
+        if not all(math.isfinite(number) for number in (source, plot_x, value)):
+            return None
+        return DatumClickEvent(series_id, index, source, plot_x, PointDatum(value))
 
     def _clear_active_tooltip(self) -> None:
         if self._active_tooltip is not None:

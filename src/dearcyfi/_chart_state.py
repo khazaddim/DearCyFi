@@ -532,6 +532,9 @@ def _publish(chart, stage, view):
             raise
 
         # Destructive cleanup starts only after the chart and its presentation commit.
+        chart._datum_clicks.invalidate()
+        for registration in chart._time_series.values():
+            chart._datum_clicks._refresh_series(registration.series)
         chart._anchor_tooltip_coordinator.clear()
         chart._set_cursor_tag_visible(False)
         chart.debug_text.value = ""

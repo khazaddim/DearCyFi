@@ -1,4 +1,5 @@
 from .core import DearCyFi
+from ._datum_clicks import CandleDatum, DatumClickEvent, PointDatum
 from ._chart_document import ChartDocument, ChartPersistenceError
 from .range_box_tools import InteractiveTool, RangeBoxDiagnosticSnapshot, RangeBoxGeometry, RangeBoxTool, ToolAnchor
 from .econometric_series import PlotEconometricSeries
@@ -25,6 +26,9 @@ from .candle_indicators import (
 
 __all__ = [
 	"DearCyFi",
+	"CandleDatum",
+	"DatumClickEvent",
+	"PointDatum",
 	"ChartDocument",
 	"ChartPersistenceError",
 	"InteractiveTool",

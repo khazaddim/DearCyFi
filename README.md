@@ -136,6 +136,53 @@ The optional label-overlap and date-context diagnostics reserve `Y2` as a
 hidden fixed scale while enabled. Use `Y1` or `Y3` for application data when
 those diagnostics are active.
 
+## Datum Click Callbacks
+
+Install a chart callback to inspect the exact input row behind a candle or a
+registered `PlotEconometricSeries` observation:
+
+```python
+from dearcyfi import CandleDatum, DatumClickEvent, DearCyFi, PointDatum
+
+records_by_series = {"weekly-liquidity": weekly_records}
+
+def on_datum_click(event: DatumClickEvent) -> None:
+    record = records_by_series[event.series_id][event.index]
+    show_details(record, event.datum)
+
+chart = DearCyFi(context, on_datum_click=on_datum_click)
+chart.register_time_series("weekly-liquidity", liquidity)
+chart.on_datum_click = None       # disable
+chart.on_datum_click = on_datum_click
+```
+
+`DatumClickEvent`, `PointDatum`, and `CandleDatum` are frozen dataclasses.
+The event contains `series_id` (registration ID; built-in candles use
+`"candles"`), `index` (zero-based input row, not the candle index label),
+`source_timestamp` (original POSIX seconds), `plot_x` (rendered datum X,
+not pointer X), and `datum`. `PointDatum` has raw `value`; `CandleDatum` has
+raw `open`, `high`, `low`, `close`, and `volume`. Absent or non-finite volume
+is `None`; explicitly supplied `0.0` remains zero. This does not change the
+zero-filled volume bars or streaming defaults. On restore, saved data is the
+new input: a stored zero cannot reveal whether it was originally defaulted.
+
+Clicks work with tooltips and markers off. Only a primary press and release
+on the same visible datum without dragging reports an event; a line segment
+away from an observation, volume bar, unregistered series, or interactive
+tool gesture does not. The topmost overlapping target wins. Delivery runs on
+the DearCyGui context's callback queue, outside rendering and chart locks;
+pending hits are discarded when their targets, registration, or callback
+change, or a successful chart restore publishes new targets. The live
+callback survives restore and is not stored in chart documents.
+
+Hosts own `records_by_series` and must align it with the original input
+arrays, including missing rows and duplicate timestamps. The index is not
+durable across replacement or reordering; update the mapping on the same
+mutation boundary as the series and rebuild it after restore (for example via
+`on_chart_restored`). Resolve the record in the callback, not later in
+another UI context. If navigation must cross into another UI context, dispatch
+that resolved record rather than a row index to be looked up later.
+
 ## Candle Indicators
 
 SMA indicators can be calculated directly or managed by a `DearCyFi` chart:

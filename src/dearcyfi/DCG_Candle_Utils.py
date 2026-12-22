@@ -5,6 +5,7 @@ import numpy as np
 from collections.abc import Sized
 
 from ._series_tooltips import _DrawnHoverCondition
+from ._datum_clicks import _DatumTargetHandler, _number, CandleDatum, DatumClickEvent
 
 # Auto tooltip formats are checked from coarsest to finest cadence. The seconds
 # values are canonical candle intervals used as tolerant thresholds, not exact
@@ -110,6 +111,7 @@ class PlotCandleStick(dcg.DrawInPlot):
                  tooltip=True,
                  time_formatter=None,
                  y_axis: dcg.Axis = dcg.Axis.Y1,
+                 raw_volumes: Sized | None = None,
                  **kwargs) -> None:
         if "axes" in kwargs:
             raise ValueError("axes cannot be supplied with y_axis; use y_axis instead")
@@ -122,6 +124,8 @@ class PlotCandleStick(dcg.DrawInPlot):
         # Thus the override.
         self.no_legend = no_legend
         # normalize volumes default
+        if raw_volumes is None:
+            raw_volumes = np.asarray(volumes if volumes is not None else [], dtype=float)
         if volumes is None:
             volumes = []
         if source_dates is None:
@@ -143,6 +147,10 @@ class PlotCandleStick(dcg.DrawInPlot):
         self._lows = lows
         self._highs = highs
         self._volumes = volumes
+        self._raw_volumes = np.asarray(raw_volumes, dtype=float).copy()
+        self._datum_click_enabled = False
+        self._datum_targets = {}
+        self._datum_handler = _DatumTargetHandler(context, self)
         self._time_counts = time_counts
         self._count_position = count_position
         self._count_offset = count_offset
@@ -308,6 +316,7 @@ class PlotCandleStick(dcg.DrawInPlot):
         width_percent = self._weight
         half_width = ((self._dates[1] - self._dates[0]) * width_percent) if count > 1 else width_percent
         self._clear_active_tooltip()
+        self._datum_targets = {}
         self.children = [child for child in self.children if isinstance(child, dcg.uiItem)]
         buttons = []
         with self:
@@ -319,14 +328,14 @@ class PlotCandleStick(dcg.DrawInPlot):
                 color = self._bear_color if self._opens[i] > self._closes[i] else self._bull_color
                 dcg.DrawLine(self.context, p1=low_pos, p2=high_pos, color=color, thickness=0.2*half_width)
                 dcg.DrawRect(self.context, pmin=open_pos, pmax=close_pos, color=0, fill=color)
-                buttons.append(
-                    dcg.DrawInvisibleButton(self.context, button=0,
-                                            p1=(open_pos[0], low_pos[1]),
-                                            p2=(close_pos[0], high_pos[1]),
-                                            user_data=(self._source_dates[i], self._opens[i],
-                                                       self._closes[i], self._lows[i],
-                                                       self._highs[i]))
+                button = dcg.DrawInvisibleButton(
+                    self.context, button=0, p1=(open_pos[0], low_pos[1]),
+                    p2=(close_pos[0], high_pos[1]),
+                    user_data=(self._source_dates[i], self._opens[i],
+                               self._closes[i], self._lows[i], self._highs[i]),
                 )
+                buttons.append(button)
+                self._datum_targets[button] = i
                 
                 # Render time counts if present
                 if self._time_counts and i < len(self._time_counts):
@@ -356,7 +365,28 @@ class PlotCandleStick(dcg.DrawInPlot):
             button.handlers = [
                 dcg.GotHoverHandler(self.context, callback=self._tooltip_handler),
                 dcg.LostHoverHandler(self.context, callback=self._tooltip_lost_handler),
+                self._datum_handler,
             ]
+
+    def _set_datum_click_enabled(self, enabled: bool) -> None:
+        self._datum_click_enabled = enabled
+
+    def _datum_click_event(self, target, series_id: str) -> DatumClickEvent | None:
+        index = self._datum_targets.get(target)
+        if index is None:
+            return None
+        source = _number(self._source_dates[index])
+        plot_x = _number(self._dates[index])
+        values = [_number(array[index]) for array in
+                  (self._opens, self._highs, self._lows, self._closes)]
+        if source is None or plot_x is None or any(value is None for value in values):
+            return None
+        volume = _number(self._raw_volumes[index]) if index < len(self._raw_volumes) else None
+        return DatumClickEvent(series_id, index, source, plot_x, CandleDatum(*values, volume))
+
+    @property
+    def raw_volumes(self) -> np.ndarray:
+        return self._raw_volumes.copy()
 
     def _clear_active_tooltip(self) -> None:
         """Delete and reset the currently active managed tooltip, if any.
@@ -423,6 +453,7 @@ class PlotCandleStick(dcg.DrawInPlot):
         *,
         refresh_formatter: bool = True,
         refresh_volume_weight: bool = True,
+        raw_volumes=None,
     ):
         """Set all arrays at once and re-render once.
 
@@ -436,6 +467,7 @@ class PlotCandleStick(dcg.DrawInPlot):
             source_dates = dates
         if len(source_dates) != len(dates):
             raise ValueError("source_dates must be the same length as dates")
+        raw = np.asarray(volumes if raw_volumes is None else raw_volumes, dtype=float)
 
         # assign all at once to avoid multiple render calls
         self._dates = dates
@@ -445,6 +477,7 @@ class PlotCandleStick(dcg.DrawInPlot):
         self._lows = lows
         self._highs = highs
         self._volumes = volumes
+        self._raw_volumes = raw.copy()
         if refresh_formatter:
             self._refresh_time_formatter()
         if time_counts is not None:
@@ -470,6 +503,7 @@ class PlotCandleStick(dcg.DrawInPlot):
         *,
         refresh_formatter: bool = True,
         refresh_volume_weight: bool = True,
+        raw_volumes=None,
     ):
         """Update one or more series and re-render once. Validates lengths."""
         if dates is not None:
@@ -486,6 +520,10 @@ class PlotCandleStick(dcg.DrawInPlot):
             self._highs = highs
         if volumes is not None:
             self._volumes = volumes
+            if raw_volumes is None:
+                raw_volumes = volumes
+        if raw_volumes is not None:
+            self._raw_volumes = np.asarray(raw_volumes, dtype=float).copy()
         if time_counts is not None:
             self._time_counts = time_counts
 
@@ -642,6 +680,7 @@ class PlotCandleStick(dcg.DrawInPlot):
     @volumes.setter
     def volumes(self, value):
         self._volumes = value
+        self._raw_volumes = np.asarray(value, dtype=float).copy()
         self._validate_lengths()
         self._update_volume_series()
         self.render()
