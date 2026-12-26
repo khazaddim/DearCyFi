@@ -11,8 +11,21 @@ provide quote composites, unit-aware comparisons, or linked provenance inspectio
 ## What Changes
 
 - Add a provider-neutral `PlotQuoteSeries` for bid, ask, optional spread band,
-  and eligible midpoint, and a `PlotAnalyticsSeries` that reuses scalar rendering
+  eligible midpoint and optional displayed-size-weighted midpoint, and a
+  `PlotAnalyticsSeries` that reuses scalar rendering and interaction contracts
   for explicitly described IV and Greeks.
+- Carry the visual design of `quote_analytics_mockup_v2.py` into the reusable
+  series and synthetic workspace: inward bid/ask brackets, filled midpoint and
+  larger hollow weighted diamonds; distinct reference circles and estimate
+  squares at their own timestamps; exact selected-pair links, optional dotted
+  chronological guides, and host-supplied violin/quantile uncertainty overlays.
+- Expose independent quote/analytics glyph weights, zoom-gated numerical labels
+  and quote-label spacing, plus explicit role-based color and transparency
+  controls for strokes, markers, fills, quantiles and annotations. Reuse the
+  mockup's native non-fitting `DrawInPlot` / `DrawingClip` / `DrawingScale`
+  annotation pattern: ordinary zoom, pan and resize must not invoke Python
+  callbacks to gate, cull, position or rebuild labels. Presentation changes must
+  not move observations, rematch records or reset navigation.
 - Add independently registered candle layers alongside the existing `set_data`
   candle path, and extend chart datum clicks with a frozen `QuoteDatum`.
 - Add a real-time-axis, single-contract workspace with linked X ranges and cursor,
@@ -22,8 +35,9 @@ provide quote composites, unit-aware comparisons, or linked provenance inspectio
   existing demo. Deterministic, labeled fixtures exercise comparison, playback,
   interaction, and restore without providers, credentials, or a pricing engine.
 - Extend single-chart snapshots with explicit quote, analytics, and supplemental
-  candle-layer kinds. Keep workspace identity, research lineage, and live bindings
-  outside chart documents.
+  candle-layer kinds, including the new canonical size, paired-reference and
+  uncertainty display inputs and allowlisted visual settings. Keep workspace
+  identity, research lineage, and live bindings outside chart documents.
 
 Existing chart and demo behavior stays the default. Older readers reject the new
 snapshot kinds explicitly rather than opening a partial chart. Consumers doing
@@ -54,4 +68,9 @@ displays, depth, and strategy replay are not part of this change.
   candle streaming, display-shift, and collapse behavior.
 
 Source handoff: [DearCyFi quote and Greek visualization specification](../../../dearcyfi_quote_greek_validation_spec.md).
+Visual reference: [quote / analytics mockup V2](../../../quote_analytics_mockup_v2.py).
+Its synthetic prices, distributions, elapsed-time examples and dark demo theme
+are visual fixtures, not a pricing model, provider contract or required library
+background. The delta requirements and design below make its visual behavior
+part of acceptance rather than copying its standalone prototype architecture.
 This proposal is for review; implementation requires approval.

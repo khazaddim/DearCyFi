@@ -44,6 +44,191 @@ without cadence-based coalescing.
 - **THEN** the tooltip and hits no longer remain active and Y2 fitting excludes it
 - **AND** changing the source/plot coordinates does not move its drawing to a different axis.
 
+### Requirement: Complete Composite Analytics Legend
+
+Each logical analytics series SHALL have one public legend identity covering its
+owned visuals, annotations, tooltip and hits. Private annotation layers SHALL
+have no independent entry or registration and SHALL follow owner visibility
+without leaks. Hidden series SHALL contribute no fit or interactions; showing
+SHALL retain component controls and native label gates. Rename, style, data and
+projection updates SHALL preserve legend-hidden state.
+
+#### Scenario: Hide a fully decorated comparison
+- **WHEN** the user hides an analytics item with markers, inline references, links, guides, violins, quantiles, labels and an open tooltip at close-up zoom
+- **THEN** all owned visuals disappear without an orphan label or visible-frame leak, the tooltip closes, datum delivery stops and fit excludes the item
+- **AND** showing it again restores only enabled components, with annotations still non-fitting and natively gated.
+
+#### Scenario: Hide an independently registered reference
+- **WHEN** the user hides the native reference trace but leaves the estimate visible
+- **THEN** that reference keeps its own legend identity, its data/labels and exposing comparison links disappear, and estimate/uncertainty components stay visible
+- **AND** stored pairs and pinned exact input IDs remain unchanged without substitution.
+
+#### Scenario: Update or remove a legend-hidden comparison
+- **WHEN** a hidden comparison is renamed, restyled, bulk-updated or time-projected and then removed or replaced by chart restore
+- **THEN** updates preserve its hidden state and removal/replacement deletes old private layers and bindings without stale labels or targets
+- **AND** newly restored items use the existing visible-on-reopen policy rather than copying old legend state.
+
+#### Scenario: Preserve econometric-style native hide and show
+- **WHEN** the host changes inherited `show` or the user toggles the native analytics legend with numerical details enabled
+- **THEN** either hidden control suppresses the complete series and private annotations, interactions and fit, and showing one does not override the other
+- **AND** rebuilds retain native identity/visibility and behave like `PlotEconometricSeries` rather than resetting custom flags.
+
+#### Scenario: Prevent stale hover after analytics hiding
+- **WHEN** a hovered analytics item is hidden and its skipped target retains stale hover state
+- **THEN** the shared drawn-hover condition closes the tooltip and the existing datum dispatcher rejects hidden targets
+- **AND** removal or rebuild cleans old tooltip conditions and targets, with tooltip widgets outside the legend popup.
+
+### Requirement: Native-Time Paired Analytics Visuals
+
+Paired presentation SHALL distinguish reference circles from preferred estimate
+squares using shape, labels and configurable colors at each endpoint's own time
+and value. Optional solid links SHALL connect only host-selected eligible pairs,
+not nearest-time records or successive estimates. Reference display, markers,
+links and chronological guides SHALL be independently controllable.
+
+#### Scenario: Preserve a non-nearest selected pair
+- **WHEN** the host pairs an estimate at time 52 with a reference at 63 despite another estimate at 68 being closer to that reference
+- **THEN** a solid link connects the selected (52, estimate) and (63, reference) coordinates
+- **AND** earlier, later and same-time references are neither snapped to the estimate time nor rematched by the renderer.
+
+#### Scenario: Disable only pair links
+- **WHEN** the user disables selected-pair links while markers and uncertainty are enabled
+- **THEN** reference circles, estimate squares and supplied uncertainty remain unchanged
+- **AND** no link is interpreted as a simultaneous residual, execution or causal guarantee.
+
+#### Scenario: Fit external references without fabricating datum identity
+- **WHEN** a selected reference lies outside the estimate span
+- **THEN** its visible data contributes its own coordinate extent to fit without clamping
+- **AND** inline reference decorations do not masquerade as primary-scalar hits; independently registered reference traces and exact-ID inspection preserve source identity.
+
+### Requirement: Supplied Analytics Uncertainty Overlays
+
+The series SHALL accept optional host-supplied density profiles with declared
+support and Q05/Q25/Q50/Q75/Q95 summaries in the metric's units. It SHALL offer
+independent translucent symmetric violins at estimate times and quantile overlays
+with thin 90-percent and thick 50-percent spines, five ticks and a contrasting
+widest median tick. Preferred estimates SHALL remain distinct from medians;
+the renderer SHALL NOT infer uncertainty.
+
+#### Scenario: Show a skewed distribution with a different estimate
+- **WHEN** the host supplies an asymmetric profile over Q01-Q99 and a preferred estimate different from Q50
+- **THEN** the violin shows that supplied shape, the quantile spine/ticks show the supplied percentiles, and the estimate square remains at its own value
+- **AND** the plotted support is not labeled as hard bounds or candle-derived uncertainty.
+
+#### Scenario: Show optional uncertainty independently
+- **WHEN** a row supplies only a density profile, only quantiles, or no uncertainty
+- **THEN** the available overlay can render independently and missing uncertainty remains absent
+- **AND** no distribution is calculated from candles, spread or a financial model.
+
+### Requirement: Shared Uncertainty Density Scale
+
+Profiles SHALL use unit-probability normalization over declared support and one
+shared density-to-width scale per metric/convention group. The renderer SHALL
+NOT use per-violin peak or sample-count scaling. Aligned support, densities and
+quantile summaries SHALL validate before publication.
+
+#### Scenario: Compare distributions without peak normalization
+- **WHEN** two unit-probability profiles of different concentration share one metric and convention
+- **THEN** their widths reflect one common density scale and are not independently stretched to equal maximum width
+- **AND** hiding a component or panning does not change that normalization.
+
+#### Scenario: Reject invalid uncertainty replacement atomically
+- **WHEN** a replacement supplies misaligned profiles, unordered quantiles, invalid support or negative/non-finite densities
+- **THEN** validation fails before publication and prior series data, children and interaction targets remain unchanged
+- **AND** absent profiles or summaries do not fabricate zero uncertainty.
+
+### Requirement: Independent Analytics Glyph Width
+
+Analytics SHALL expose glyph weight independent of quotes. Violin/tick
+half-widths SHALL use positive native interval-based time-coordinate widths,
+with a documented nominal/explicit interval when needed and no pixel cap.
+Point markers SHALL be pixel-capped and shrink when crowded. Width changes SHALL
+NOT move quantile Y values or estimate/reference anchors.
+
+#### Scenario: Widen uncertainty without moving values
+- **WHEN** analytics glyph weight changes from 0.10 to 0.45 and X is subsequently zoomed in
+- **THEN** violin bodies and quantile ticks widen in time coordinates and grow on screen with zoom while point markers retain their cap
+- **AND** quote weight, Y values, pair endpoints and existing axis limits do not change as a side effect of the weight adjustment.
+
+### Requirement: Dotted Chronological Analytics Guides
+
+Optional chronological guides SHALL default off, use screen-pixel dotted
+patterns and respect each trace's own order, missingness, discontinuities and
+maximum gap. Guides SHALL be independently controllable and visually distinct
+from solid selected-pair links.
+
+#### Scenario: Draw chronological guides independently
+- **WHEN** dotted guides are enabled while selected-pair links are disabled
+- **THEN** guides connect only valid consecutive observations within each trace and never bridge a declared failure or gap
+- **AND** enabling links later adds only the supplied selected-pair segments.
+
+### Requirement: Shared Projection of Comparison Anchors
+
+Registered projection SHALL apply the same time map to primary and secondary
+reference/uncertainty anchors and restore all original source coordinates.
+References SHALL NOT be clamped to the primary span, and source-time widths
+SHALL NOT be added directly to collapsed coordinates.
+
+#### Scenario: Project an asynchronous paired comparison
+- **WHEN** a registered comparison is collapsed and restored with references outside its primary span
+- **THEN** both endpoints and uncertainty source anchors use the shared time map during collapse and return to their own source coordinates on restore
+- **AND** source-time widths are not added directly to collapsed coordinates.
+
+### Requirement: Zoom-Gated Analytics Numerical Labels
+
+Analytics SHALL offer configurable zoom-gated labels for displayed endpoint
+identities, source times/values and Q05/Q25/Q50/Q75/Q95 values, using host
+units/time formatting, fixed data anchors and pixel font/offset/leader sizes.
+Labels SHALL track component/legend visibility, be clipped at plot boundaries,
+and affect neither fit nor hit ownership. Pan/zoom alone SHALL NOT reformat or
+rebuild unchanged labels.
+
+#### Scenario: Inspect earlier and same-time references
+- **WHEN** the user enables details and zooms into an earlier pair and a same-time pair
+- **THEN** each label shows its actual endpoint time/value, with estimate text above, reference text below, earlier references facing left, and later/same-time references facing right
+- **AND** quantile labels identify the correct pair and percentile independently of the preferred estimate.
+
+#### Scenario: Return to overview with a pin
+- **WHEN** the user pans, zooms Y, and returns below the X detail threshold
+- **THEN** labels transform or become hidden without moving data, changing the pin, or changing fitted extents
+- **AND** tooltips and existing datum interactions remain independent of detail-label visibility.
+
+### Requirement: Native Callback-Free Analytics Annotations
+
+Endpoint and quantile labels SHALL reuse the native annotation builder used by
+quotes: non-fitting `DrawInPlot`, zoom and point-bounds `DrawingClip` layers,
+then fixed-pixel `DrawingScale`. Ordinary zoom, pan, linked-axis updates and
+resize SHALL NOT invoke label-related Python callbacks or rebuild labels. The
+private layer SHALL follow the owning series' axes, visibility and lifecycle,
+with no independent legend entry or registration.
+
+#### Scenario: Navigate endpoint and quantile detail natively
+- **WHEN** the user crosses the detail threshold, pans anchors offscreen, zooms Y, changes the linked X range and resizes the plot without changing inputs or styles
+- **THEN** native clips gate/cull labels before pixel scaling, preserving endpoint/quantile anchors and fixed-pixel text/leader offsets
+- **AND** label item identities/content remain unchanged and label-related callback, formatting and rebuild counters remain zero.
+
+#### Scenario: Preserve fit and hidden-source ownership
+- **WHEN** the user fits an annotated comparison, hides its owner or reference source, and replaces or removes the series
+- **THEN** annotations contribute no fit, data retains normal fit, and hidden-owner/source labels never leak
+- **AND** lifecycle changes synchronize or delete the private layer without per-frame visibility polling or stale children.
+
+### Requirement: Explicit Analytics Color and Transparency Controls
+
+Analytics SHALL expose independent role RGBA settings and explicit pixel
+stroke/marker/annotation sizes without requiring private primitives. Styling
+SHALL NOT change values, conventions, matching, density normalization, row
+identity, navigation or pin. The initial fixture SHALL retain blue references,
+amber estimates and translucent violins without imposing a library background.
+
+#### Scenario: Configure every visual color role
+- **WHEN** the host configures analytics colors
+- **THEN** estimate/reference fill and outline, pair links, each guide, violin fill and outline, outer/inner quantile spines and ticks, median, annotation text/leader and optional background each expose independent RGBA settings.
+
+#### Scenario: Change uncertainty opacity independently
+- **WHEN** the user changes violin fill alpha, outline color and median color
+- **THEN** each selected role changes without changing pair links, point colors, supplied quantiles or axis limits
+- **AND** alpha zero does not classify the underlying result or uncertainty as absent.
+
 ### Requirement: Analytics Display Gaps and Diagnostics
 
 Analytics series SHALL support disconnected observations and connections bounded

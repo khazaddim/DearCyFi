@@ -1,31 +1,32 @@
 ## 1. Confirm integration contracts
 
 - [ ] 1.1 After proposal approval, reconcile package exports, registration, datum-click dispatcher, pending OpenSpec dependencies and the current snapshot envelope; confirm the demo submodule landing path.
-- [ ] 1.2 Define the normalized fixture record types and APIs from the design, including aligned array/row-ID validation, immutable generations, convention and outcome descriptors, and frozen timing profiles.
+- [ ] 1.2 Define the normalized fixture record types and APIs from the design, including aligned array/row-ID validation, immutable generations, convention and outcome descriptors, frozen timing profiles, optional displayed sizes, selected reference endpoints and supplied density/quantile summaries.
 
 ## 2. Implement reusable rendering and chart integration
 
-- [ ] 2.1 Implement quote composition, discrete/step gap semantics, collapse projection, atomic replacement and legend/fit/hover lifecycle.
-- [ ] 2.2 Reuse scalar rendering and interactions for unit-aware analytics, bounded connections and diagnostics; prevent fixed-cadence streaming from coalescing either new type.
-- [ ] 2.3 Add supplemental candle-layer registration/removal, quote datum payload and dispatch integration, and record-aware tooltip formatters.
-- [ ] 2.4 Enforce the opt-in elapsed-time policy without changing ordinary chart controls. Update library documentation for APIs, units, defaults, lookup, and compatibility.
+- [ ] 2.1 Implement quote composition, discrete/step gap semantics, collapse projection, atomic replacement and legend/fit/hover lifecycle, including inward brackets, filled arithmetic and larger hollow displayed-size-weighted midpoint diamonds, density-aware glyph weight and missing/zero-size behavior.
+- [ ] 2.2 Reuse scalar rendering and interactions for unit-aware analytics, bounded connections and diagnostics; add native-time selected-pair links, circle/square roles, independent dotted guides, supplied violin/quantile overlays with shared normalization, and independent interval-based analytics width. Project secondary anchors transactionally and prevent fixed-cadence streaming from coalescing either new type.
+- [ ] 2.3 Add supplemental candle-layer registration/removal, quote datum payload and dispatch integration, and record-aware tooltip formatters. Use `PlotEconometricSeries` as the native show/legend/rebuild reference and reuse `_DrawnHoverCondition` and existing datum dispatch; include private annotation resources in that lifecycle without shadowing native visibility/identity.
+- [ ] 2.4 Enforce the opt-in elapsed-time policy without changing ordinary chart controls. Update library documentation for APIs, units, visual defaults, spacing and transparency semantics, lookup, and compatibility.
+- [ ] 2.5 Reuse one native annotation builder for quote/endpoint/quantile labels: private non-fitting `DrawInPlot`, outer zoom `DrawingClip`, point-bounds `DrawingClip(clip_rendering=False)`, then `DrawingScale` with both scaling overrides and negative pixel text/stroke sizes. Cache source-time/unit text and measured widths; synchronize private-layer axes, visibility and lifecycle on discrete changes. Prohibit label-related Python zoom/pan/resize callbacks or per-frame polling/rebuilds. Expose independent quote label gap and documented role RGBA/size settings.
 
 ## 3. Build the demo workspace
 
 - [ ] 3.1 Add the isolated sibling tab in the existing demo submodule; wire each real series into deterministic local fixtures as it becomes available.
-- [ ] 3.2 Link elapsed-time navigation and cursor, add independent metric scales, source controls, native/matched time bases, and frozen profile/variant diagnostics.
+- [ ] 3.2 Link elapsed-time navigation and cursor, add independent metric scales, source controls, native/matched time bases, and frozen profile/variant diagnostics. Expose all mockup visual knobs plus RGB/alpha controls, fixture defaults and explicit Reset view; preserve navigation/pin/generation on presentation changes and hide links to hidden sources.
 - [ ] 3.3 Bind current-generation datum hits to exact record IDs; implement persistent pin, linked input highlighting, Clear, Reveal, and stale work handling.
-- [ ] 3.4 Deliver all fixture scenarios, seed/reset and deterministic event playback; ensure tab exit, repeated Play/Pause, and contract changes do not affect the existing tabs. Add the README walkthrough.
+- [ ] 3.4 Deliver all fixture scenarios, seed/reset and deterministic event playback, including the V2 visual fixture with Delta/IV/Vega, equal/unequal/missing/zero displayed sizes, earlier/later/same-time and non-nearest reference pairs, skewed supplied uncertainty and estimate/median differences; ensure tab exit, repeated Play/Pause, and contract changes do not affect the existing tabs. Add the README walkthrough for visual semantics, all controls and close-up inspection.
 
 ## 4. Integrate chart persistence
 
-- [ ] 4.1 Add explicit validators and capture/restore handlers for quote, analytics and supplemental candles, keeping primary candles, drawing history, and visibility semantics unchanged.
+- [ ] 4.1 Add explicit validators and capture/restore handlers for quote, analytics and supplemental candles, including sizes, paired-reference and uncertainty inputs plus allowlisted visual settings; derive weighted midpoints on restore and keep primary candles, drawing history, private lineage boundaries and visibility semantics unchanged.
 - [ ] 4.2 Rebind fixture provenance only after validating exact identity and data/order following successful restore; cover unresolved references and invalid/collapsed-document rollback.
 
 ## 5. Verify and deliver
 
-- [ ] 5.1 Add focused automated coverage for fixture, series, chart, and coordinator behavior using the acceptance groups below, preserving existing regression suites.
-- [ ] 5.2 Run the actual demo with the supported custom DearCyGui build; verify legend/fit/hover, gesture arbitration, linked panes and pinned highlights, deterministic playback, tab isolation and snapshot behavior. Record dense-workload measurements against the design target.
+- [ ] 5.1 Add focused automated coverage for fixture, series, chart, and coordinator behavior using the acceptance groups below and V2 visual acceptance, preserving existing regression suites. Instrument label callbacks/formatting/rebuilds separately from unrelated chart callbacks; verify zero label work and stable item identities during native navigation.
+- [ ] 5.2 Run the actual demo with the supported custom DearCyGui build; verify legend/fit/hover, gesture arbitration, linked panes and pinned highlights, deterministic playback, tab isolation and snapshot behavior. Compare overview and close-up rendering against V2 and exercise every visual/color/alpha control. Verify one public legend entry per logical series, private annotation visibility without orphan/frame leaks, independently hidden reference sources, component-control preservation, hidden updates and removal/restore cleanup. Record dense-workload measurements against the design target.
 - [ ] 5.3 Run strict OpenSpec validation, publish the tested demo revision with its parent gitlink, and check off only verified implementation work.
 
 ### Acceptance coverage for the source handoff
@@ -38,6 +39,20 @@
 | F20-F26 | Custom hover and clicks with markers/tooltips off; overlaps/drag/drawing-tool arbitration; stale events after reordering or restore; exact lineage vs. nearest input; unknown broker assumptions; stable pin and explicit reveal/clear; contract/deletion lifecycle. |
 | F27-F30 | Canonical chart round trip and atomic rejection of bad/unknown kinds; resolved vs. unmatched artifact bindings; delayed-load rejection; dense detail and hidden fit without analytical data loss. |
 | F31-F35 | Run the actual offline tab with labeled fixtures; deterministic reset/seed and playback including equal-time events; existing-tab isolation; use real controls to pin and reveal exact inputs. |
+
+### Mockup V2 visual acceptance
+
+| Area | Verify after implementation |
+| --- | --- |
+| Quote glyphs and sizes | Inward brackets at raw prices; filled midpoint and larger hollow weighted outline remain distinct at equal sizes; exact opposite-side weighting for equal/unequal/one-zero sizes; missing/invalid/zero-total sizes omit only weighted output. |
+| Native pairs and guides | Earlier/later/same-time and out-of-span references retain coordinates and fit; deliberately non-nearest selected links remain exact; incompatible/missing pairs are not fabricated; dotted chronological guides respect gaps and differ from solid links. |
+| Uncertainty | Supplied skewed profiles, Q01-Q99 plotted support, distinct estimate/median, thin 90% and thick 50% spines, five ticks and contrasting median; shared density scale, profile-only/quantile-only/missing cases and atomic invalid replacement. |
+| Width and navigation | Independently exercise weights 0.10/0.45; quote/point caps versus time-scaled violin/tick widths; isolated/equal-time nominal interval; no movement of anchors/Y values or implicit X/Y reset. |
+| Numerical detail | Overview/close-up rendered visibility; exact quote/endpoint/quantile text with source units/times; gap 0/30/6 px with fixed leader length; opposite-side coincident midpoint labels and earlier/later/same-time reference placement; boundary clipping, hidden legend, no fit/hit leakage and unchanged cached labels across pan/zoom. |
+| Native annotation navigation | Render below/at/above the zoom threshold, offscreen anchor culling with `clip_rendering=False`, X/Y pan/zoom, linked X changes and viewport resize; native clip-before-pixel-scale ordering, fixed-pixel text/leader sizing, stable label items/content and zero label callback/format/rebuild counters. Fit includes only data; private annotation layer follows axes and discrete legend/show/component changes, preserves hidden state on update and is deleted on removal/restore without stale labels or registrations. |
+| Complete legend behavior | Verify rendered parity with `PlotEconometricSeries` for inherited `show` and native legend hiding, including showing one while the other remains hidden and stale-hover tooltip closure. At overview/close-up with details/tooltips on/off, one public entry hides every owned visual and private label layer, closes tooltip, suppresses hits and removes fit with no orphan/frame leak. Showing respects component/native detail gates; reference hiding suppresses exposing links/labels only. Rename/style/data/projection retain hidden state; removal/restore cleans layers/bindings and restored items start visible. |
+| Color and lifecycle | Independently edit role RGB/alpha including fill/outline/median/labels and zero alpha; no data, matching, normalization, generation or pin changes; hidden sources leak no links; metric switch preserves X/price Y and explicit Reset view restores only navigation. |
+| Snapshot | Canonical sizes/reference/profile/quantile inputs and visual settings round trip without private IDs, model or provider; derived weighted prices; atomic rejection of bad visual inputs; existing visible-on-reopen behavior. |
 
 External provider schema, model accuracy, and empirical acceptance are explicitly
 not covered by the synthetic fixture or by this change.

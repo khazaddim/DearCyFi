@@ -113,6 +113,20 @@ together, retaining the prior valid state on failure.
 - **THEN** old indices cannot address new records and replaced items do not keep stale tooltips or highlights
 - **AND** incompatible artifact identity or contents leave provenance explicitly unresolved.
 
+### Requirement: Presentation-Only Comparison Detail
+
+Presentation controls SHALL preserve source coordinates, selected pairs,
+records, results, pin and navigation. Numerical labels SHALL augment cursor
+readouts, tooltips and the inspector. Hiding a source SHALL suppress revealing
+links/decorations without rematching. Metric selection SHALL preserve linked X
+and price Y, changing only its own labeled Y policy; Reset view SHALL navigate
+explicitly without resetting the fixture.
+
+#### Scenario: Restyle and hide an asynchronous source
+- **WHEN** a calculation is pinned, the user changes its violin transparency and then hides its reference source
+- **THEN** the pin and exact stored input IDs remain intact, and no link or annotation reveals the hidden reference
+- **AND** no nearest visible reference substitutes for it and no implicit fit or zoom occurs.
+
 ### Requirement: Bounded Publication and Render-Only Detail
 
 The host SHALL prepare selected-contract batches outside rendering and publish
