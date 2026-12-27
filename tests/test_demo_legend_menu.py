@@ -64,6 +64,38 @@ def test_legend_menus_identify_each_series_independently(demo_class):
     assert first_identity.value == f"Series: Renamed (ID {first.uuid})"
 
 
+def test_demo_tab_visibility_keeps_overlay_out_of_other_tabs(demo_class):
+    demo = demo_class.__new__(demo_class)
+    demo.C = dcg.Context()
+    demo._selected_demo_group = None
+    calls = []
+    demo.quotes_workspace = SimpleNamespace(dispose=lambda: calls.append("dispose"),
+                                             _status=lambda: calls.append("status"),
+                                             hide_controls=lambda: calls.append("hide"))
+    demo.debug_window = dcg.Window(demo.C, no_mouse_inputs=True, no_keyboard_inputs=True)
+    with dcg.Window(demo.C):
+        with dcg.TabBar(demo.C):
+            demo.collapsed_tab = dcg.Tab(demo.C, label="Collapsed", user_data="collapsed")
+            demo.original_tab = dcg.Tab(demo.C, label="Original", user_data="original")
+            demo.quotes_tab = dcg.Tab(demo.C, label="Quotes", user_data="quotes")
+            demo.quote_details_tab = dcg.Tab(demo.C, label="Details", user_data="quotes")
+            demo.quote_controls_tab = dcg.Tab(demo.C, label="Controls", user_data="quotes")
+    demo._select_demo_tab(demo.collapsed_tab)
+    assert demo.debug_window.show
+    assert demo.debug_window.no_mouse_inputs and demo.debug_window.no_keyboard_inputs
+    demo._select_demo_tab(demo.quotes_tab)
+    assert not demo.debug_window.show
+    demo._select_demo_tab(demo.quote_details_tab)
+    demo._select_demo_tab(demo.quote_controls_tab)
+    assert calls == []
+    demo._select_demo_tab(demo.original_tab)
+    assert not demo.debug_window.show
+    assert calls == ["dispose", "hide", "status"]
+    demo._select_demo_tab(demo.collapsed_tab)
+    assert demo.debug_window.show
+    assert calls == ["dispose", "hide", "status"]
+
+
 def test_sma_buttons_act_on_the_selected_indicator(demo_class, capsys):
     demo = demo_class.__new__(demo_class)
     demo.C = dcg.Context()

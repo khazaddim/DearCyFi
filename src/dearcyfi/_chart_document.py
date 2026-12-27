@@ -33,7 +33,7 @@ class BarRecord(_SeriesPayload):
 
 
 class SourceRecord(_SeriesPayload):
-    kind: Literal["candles", "econometric"]
+    kind: Literal["candles", "econometric", "quote", "analytics", "candle-layer"]
     in_gap: Literal["next", "previous"]
 
 
@@ -294,6 +294,118 @@ INDICATOR_VALIDATORS = {"sma": _sma}
 DRAWING_VALIDATORS = {"range-box": _range_box}
 
 
+def _composite_display(display, path, names):
+    from .analytics_series import ANALYTICS_COLORS, ANALYTICS_FLAGS, ANALYTICS_SIZES
+    from .quote_series import QUOTE_COLORS, QUOTE_FLAGS, QUOTE_SIZES
+    if names == "quote":
+        flags, colors, sizes = QUOTE_FLAGS, QUOTE_COLORS, QUOTE_SIZES
+        extra = ("mode", "max_hold_seconds", "glyph_weight", "glyph_interval_seconds", "quote_label_gap", "units")
+    else:
+        flags, colors, sizes = ANALYTICS_FLAGS, ANALYTICS_COLORS, ANALYTICS_SIZES
+        extra = ("glyph_weight", "glyph_interval_seconds")
+    _item_display(display, path, *flags, *colors, *sizes, *extra)
+    _flags(display, path, flags)
+    for name in colors:
+        _color(display[name], f"{path}.{name}")
+    for name in (*sizes, "glyph_weight"):
+        _number(display[name], f"{path}.{name}", positive=True)
+    if display["glyph_interval_seconds"] is not None:
+        _number(display["glyph_interval_seconds"], f"{path}.glyph_interval_seconds", positive=True)
+    if names == "quote":
+        _text(display["units"], f"{path}.units")
+        _number(display["quote_label_gap"], f"{path}.quote_label_gap", minimum=0)
+        _choice(display["mode"], f"{path}.mode", ("observations", "step"))
+        if display["max_hold_seconds"] is not None:
+            _number(display["max_hold_seconds"], f"{path}.max_hold_seconds", positive=True)
+        if display["mode"] == "step" and display["max_hold_seconds"] is None:
+            _fail(f"{path}.max_hold_seconds", "step mode requires a positive hold limit")
+
+
+def _descriptor(value, path, cls):
+    if value is not None:
+        _object(value, path, *cls.__dataclass_fields__)
+        try:
+            cls(**value)
+        except (TypeError, ValueError) as exc:
+            _fail(path, str(exc))
+
+
+def _quote(record, path):
+    data = _object(record["data"], f"{path}.data", "dates", "bids", "asks", "midpoint_eligible",
+                   "bid_sizes", "ask_sizes", "break_before")
+    dates = _column(data["dates"], f"{path}.data.dates", missing=True)
+    for i, value in enumerate(dates):
+        if value is not None and not 0 <= value <= MAX_SOURCE_TIMESTAMP:
+            _fail(f"{path}.data.dates[{i}]", "timestamp is outside the supported ImPlot range")
+    for name in ("bids", "asks"):
+        _column(data[name], f"{path}.data.{name}", len(dates), missing=True)
+    for name in ("bid_sizes", "ask_sizes"):
+        if data[name] is not None:
+            _column(data[name], f"{path}.data.{name}", len(dates), missing=True)
+    for name in ("midpoint_eligible", "break_before"):
+        for i, value in enumerate(_array(data[name], f"{path}.data.{name}", len(dates))):
+            if type(value) is not bool:
+                _fail(f"{path}.data.{name}[{i}]", "expected a boolean")
+    _composite_display(record["display"], f"{path}.display", "quote")
+    return dates
+
+
+def _analytics(record, path):
+    from ._quote_common import AnalyticsConvention, AnalyticsTrace
+    from .analytics_series import _profiles, _quantiles
+    data = _object(record["data"], f"{path}.data", "dates", "values", "convention", "trace",
+                   "break_before", "max_visual_gap_seconds", "statuses", "reference_dates",
+                   "reference_values", "reference_convention", "reference_trace", "pair_eligible",
+                   "profiles", "quantiles")
+    dates = _column(data["dates"], f"{path}.data.dates", missing=True)
+    for i, value in enumerate(dates):
+        if value is not None and not 0 <= value <= MAX_SOURCE_TIMESTAMP:
+            _fail(f"{path}.data.dates[{i}]", "timestamp is outside the supported ImPlot range")
+    _column(data["values"], f"{path}.data.values", len(dates), missing=True)
+    _descriptor(data["convention"], f"{path}.data.convention", AnalyticsConvention)
+    _descriptor(data["trace"], f"{path}.data.trace", AnalyticsTrace)
+    if data["convention"] is None or data["trace"] is None:
+        _fail(f"{path}.data", "convention and trace are required")
+    _descriptor(data["reference_convention"], f"{path}.data.reference_convention", AnalyticsConvention)
+    _descriptor(data["reference_trace"], f"{path}.data.reference_trace", AnalyticsTrace)
+    if data["max_visual_gap_seconds"] is not None:
+        _number(data["max_visual_gap_seconds"], f"{path}.data.max_visual_gap_seconds", positive=True)
+    if (data["reference_dates"] is None) != (data["reference_values"] is None):
+        _fail(f"{path}.data.reference_dates", "reference dates and values must be supplied together")
+    if data["reference_dates"] is not None:
+        _column(data["reference_dates"], f"{path}.data.reference_dates", len(dates), missing=True)
+        _column(data["reference_values"], f"{path}.data.reference_values", len(dates), missing=True)
+    for name in ("break_before", "pair_eligible"):
+        for i, value in enumerate(_array(data[name], f"{path}.data.{name}", len(dates))):
+            if type(value) is not bool:
+                _fail(f"{path}.data.{name}[{i}]", "expected a boolean")
+    if data["statuses"] is not None:
+        for i, value in enumerate(_array(data["statuses"], f"{path}.data.statuses", len(dates))):
+            if value is not None:
+                _text(value, f"{path}.data.statuses[{i}]")
+    try:
+        profiles = _profiles(data["profiles"], len(dates))
+        _quantiles(data["quantiles"], len(dates), profiles)
+    except ValueError as exc:
+        _fail(f"{path}.data", str(exc))
+    _composite_display(record["display"], f"{path}.display", "analytics")
+    return dates
+
+
+def _candle_layer(record, path):
+    data = _object(record["data"], f"{path}.data", "dates", "open", "high", "low", "close", "volume")
+    dates = _dates(data["dates"], f"{path}.data.dates")
+    for name in ("open", "high", "low", "close"):
+        _column(data[name], f"{path}.data.{name}", len(dates))
+    if data["volume"] is not None:
+        _column(data["volume"], f"{path}.data.volume", len(dates), missing=True)
+    _item_display(record["display"], f"{path}.display")
+    return dates
+
+
+SERIES_VALIDATORS.update({"quote": _quote, "analytics": _analytics, "candle-layer": _candle_layer})
+
+
 def indicator_registration_id(instance_id: str) -> str:
     return f"indicator:{instance_id}"
 
@@ -321,6 +433,8 @@ def _validate_time(time, sources):
     dates = sources.get(source)
     if not dates:
         _fail(f"{path}.source", "collapsed time requires a nonempty source")
+    if any(value is None for value in dates):
+        _fail(f"{path}.source", "collapsed time requires finite source timestamps")
     if any(right < left for left, right in pairwise(dates)):
         dates = sorted(dates)
     sample_idx = 0
@@ -466,7 +580,7 @@ def validate_document(document: object) -> ChartDocument:
             path = f"{collection}[{i}]"
             kind = record.get("kind") if type(record) is dict else None
             _choice(kind, f"{path}.kind", validators)
-            time_series = kind in ("candles", "econometric")
+            time_series = kind in ("candles", "econometric", "quote", "analytics", "candle-layer")
             _object(record, path, "id", "kind", *fields, *(("in_gap",) if time_series else ()))
             item_id = record["id"]
             _text(item_id, f"{path}.id", nonempty=True)
@@ -483,6 +597,8 @@ def validate_document(document: object) -> ChartDocument:
                 _choice(record["in_gap"], f"{path}.in_gap", ("next", "previous"))
                 if kind != "candles" and item_id == "candles":
                     _fail(f"{path}.id", "'candles' is reserved for the chart's candle series")
+                if kind == "candle-layer" and item_id.startswith("indicator:"):
+                    _fail(f"{path}.id", "indicator registration IDs are reserved")
                 sources[item_id] = dates
             elif collection == "indicators":
                 registration_id = indicator_registration_id(item_id)

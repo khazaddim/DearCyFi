@@ -1,27 +1,27 @@
 ## 1. Confirm integration contracts
 
-- [ ] 1.1 After proposal approval, reconcile package exports, registration, datum-click dispatcher, pending OpenSpec dependencies and the current snapshot envelope; confirm the demo submodule landing path.
-- [ ] 1.2 Define the normalized fixture record types and APIs from the design, including aligned array/row-ID validation, immutable generations, convention and outcome descriptors, frozen timing profiles, optional displayed sizes, selected reference endpoints and supplied density/quantile summaries.
+- [x] 1.1 After proposal approval, reconcile package exports, registration, datum-click dispatcher, pending OpenSpec dependencies and the current snapshot envelope; confirm the demo submodule landing path.
+- [x] 1.2 Define the normalized fixture record types and APIs from the design, including aligned array/row-ID validation, immutable generations, convention and outcome descriptors, frozen timing profiles, optional displayed sizes, selected reference endpoints and supplied density/quantile summaries.
 
 ## 2. Implement reusable rendering and chart integration
 
-- [ ] 2.1 Implement quote composition, discrete/step gap semantics, collapse projection, atomic replacement and legend/fit/hover lifecycle, including inward brackets, filled arithmetic and larger hollow displayed-size-weighted midpoint diamonds, density-aware glyph weight and missing/zero-size behavior.
-- [ ] 2.2 Reuse scalar rendering and interactions for unit-aware analytics, bounded connections and diagnostics; add native-time selected-pair links, circle/square roles, independent dotted guides, supplied violin/quantile overlays with shared normalization, and independent interval-based analytics width. Project secondary anchors transactionally and prevent fixed-cadence streaming from coalescing either new type.
-- [ ] 2.3 Add supplemental candle-layer registration/removal, quote datum payload and dispatch integration, and record-aware tooltip formatters. Use `PlotEconometricSeries` as the native show/legend/rebuild reference and reuse `_DrawnHoverCondition` and existing datum dispatch; include private annotation resources in that lifecycle without shadowing native visibility/identity.
-- [ ] 2.4 Enforce the opt-in elapsed-time policy without changing ordinary chart controls. Update library documentation for APIs, units, visual defaults, spacing and transparency semantics, lookup, and compatibility.
-- [ ] 2.5 Reuse one native annotation builder for quote/endpoint/quantile labels: private non-fitting `DrawInPlot`, outer zoom `DrawingClip`, point-bounds `DrawingClip(clip_rendering=False)`, then `DrawingScale` with both scaling overrides and negative pixel text/stroke sizes. Cache source-time/unit text and measured widths; synchronize private-layer axes, visibility and lifecycle on discrete changes. Prohibit label-related Python zoom/pan/resize callbacks or per-frame polling/rebuilds. Expose independent quote label gap and documented role RGBA/size settings.
+- [x] 2.1 Implement quote composition, discrete/step gap semantics, collapse projection, atomic replacement and legend/fit/hover lifecycle, including inward brackets, filled arithmetic and larger hollow displayed-size-weighted midpoint diamonds, density-aware glyph weight and missing/zero-size behavior.
+- [x] 2.2 Reuse scalar rendering and interactions for unit-aware analytics, bounded connections and diagnostics; add native-time selected-pair links, circle/square roles, independent dotted guides, supplied violin/quantile overlays with shared normalization, and independent interval-based analytics width. Project secondary anchors transactionally and prevent fixed-cadence streaming from coalescing either new type.
+- [x] 2.3 Add supplemental candle-layer registration/removal, quote datum payload and dispatch integration, and record-aware tooltip formatters. Use `PlotEconometricSeries` as the native show/legend/rebuild reference and reuse `_DrawnHoverCondition` and existing datum dispatch; include private annotation resources in that lifecycle without shadowing native visibility/identity.
+- [x] 2.4 Enforce the opt-in elapsed-time policy without changing ordinary chart controls. Update library documentation for APIs, units, visual defaults, spacing and transparency semantics, lookup, and compatibility.
+- [x] 2.5 Reuse one native annotation builder for quote/endpoint/quantile labels: private non-fitting `DrawInPlot`, outer zoom `DrawingClip`, point-bounds `DrawingClip(clip_rendering=False)`, then `DrawingScale` with both scaling overrides and negative pixel text/stroke sizes. Cache source-time/unit text and measured widths; synchronize private-layer axes, visibility and lifecycle on discrete changes. Prohibit label-related Python zoom/pan/resize callbacks or per-frame polling/rebuilds. Expose independent quote label gap and documented role RGBA/size settings.
 
 ## 3. Build the demo workspace
 
-- [ ] 3.1 Add the isolated sibling tab in the existing demo submodule; wire each real series into deterministic local fixtures as it becomes available.
-- [ ] 3.2 Link elapsed-time navigation and cursor, add independent metric scales, source controls, native/matched time bases, and frozen profile/variant diagnostics. Expose all mockup visual knobs plus RGB/alpha controls, fixture defaults and explicit Reset view; preserve navigation/pin/generation on presentation changes and hide links to hidden sources.
-- [ ] 3.3 Bind current-generation datum hits to exact record IDs; implement persistent pin, linked input highlighting, Clear, Reveal, and stale work handling.
+- [x] 3.1 Add the isolated sibling tab in the existing demo submodule; wire each real series into deterministic local fixtures as it becomes available.
+- [x] 3.2 Link elapsed-time navigation and cursor, add independent metric scales, source controls, native/matched time bases, and frozen profile/variant diagnostics. Expose all mockup visual knobs plus RGB/alpha controls, fixture defaults and explicit Reset view; preserve navigation/pin/generation on presentation changes and hide links to hidden sources.
+- [x] 3.3 Bind current-generation datum hits to exact record IDs; implement persistent pin, linked input highlighting, Clear, Reveal, and stale work handling.
 - [ ] 3.4 Deliver all fixture scenarios, seed/reset and deterministic event playback, including the V2 visual fixture with Delta/IV/Vega, equal/unequal/missing/zero displayed sizes, earlier/later/same-time and non-nearest reference pairs, skewed supplied uncertainty and estimate/median differences; ensure tab exit, repeated Play/Pause, and contract changes do not affect the existing tabs. Add the README walkthrough for visual semantics, all controls and close-up inspection.
 
 ## 4. Integrate chart persistence
 
-- [ ] 4.1 Add explicit validators and capture/restore handlers for quote, analytics and supplemental candles, including sizes, paired-reference and uncertainty inputs plus allowlisted visual settings; derive weighted midpoints on restore and keep primary candles, drawing history, private lineage boundaries and visibility semantics unchanged.
-- [ ] 4.2 Rebind fixture provenance only after validating exact identity and data/order following successful restore; cover unresolved references and invalid/collapsed-document rollback.
+- [x] 4.1 Add explicit validators and capture/restore handlers for quote, analytics and supplemental candles, including sizes, paired-reference and uncertainty inputs plus allowlisted visual settings; derive weighted midpoints on restore and keep primary candles, drawing history, private lineage boundaries and visibility semantics unchanged.
+- [x] 4.2 Rebind fixture provenance only after validating exact identity and data/order following successful restore; cover unresolved references and invalid/collapsed-document rollback.
 
 ## 5. Verify and deliver
 

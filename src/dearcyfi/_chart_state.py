@@ -17,6 +17,8 @@ from .candle_utils.gap_utils import GapCollapsedTimeMap
 from .core import DearCyFi, _CandleSeriesAdapter
 from .DCG_Candle_Utils import PlotCandleStick
 from .econometric_series import PlotEconometricSeries
+from .quote_series import PlotQuoteSeries, QUOTE_COLORS, QUOTE_FLAGS, QUOTE_SIZES
+from .analytics_series import PlotAnalyticsSeries, ANALYTICS_COLORS, ANALYTICS_FLAGS, ANALYTICS_SIZES
 from .range_box_tools import RangeBoxGeometry, RangeBoxTool
 from ._drawing_history import DrawingHistory
 
@@ -113,6 +115,15 @@ def _bar_display(item, *, volume=False):
 
 def _capture_candles(chart, item_id, registration) -> SourceRecord:
     candle = registration.series.candle
+    if registration.series.supplemental:
+        return {
+            "id": item_id, "kind": "candle-layer", "in_gap": registration.in_gap,
+            "data": {"dates": _column(candle.source_dates), "open": _column(candle.opens),
+                     "high": _column(candle.highs), "low": _column(candle.lows),
+                     "close": _column(candle.closes),
+                     "volume": _column(candle.raw_volumes, missing=True) if len(candle.raw_volumes) else None},
+            "display": _item_display(candle),
+        }
     if candle is not chart.candlestick_plot or type(candle) is not PlotCandleStick:
         raise ChartPersistenceError(f"series {item_id!r}: unsupported candle ownership or type")
     volume = candle._volume_bar_series
@@ -158,6 +169,56 @@ def _capture_econometric(_chart, item_id, registration) -> SourceRecord:
     }
 
 
+def _composite_display(item, flags, colors, sizes, extra):
+    display = _item_display(item)
+    for name in (*flags, *sizes, *extra):
+        display[name] = getattr(item, "_" + name)
+    for name in colors:
+        display[name] = list(dcg.color_as_ints(getattr(item, "_" + name)))
+    return display
+
+
+def _capture_quote(_chart, item_id, registration):
+    item = registration.series
+    return {
+        "id": item_id, "kind": "quote", "in_gap": registration.in_gap,
+        "data": {"dates": _column(item.source_dates, missing=True), "bids": _column(item.bids, missing=True),
+                 "asks": _column(item.asks, missing=True), "midpoint_eligible": item.midpoint_eligible.tolist(),
+                 "bid_sizes": None if item.bid_sizes is None else _column(item.bid_sizes, missing=True),
+                 "ask_sizes": None if item.ask_sizes is None else _column(item.ask_sizes, missing=True),
+                 "break_before": item._break_before.tolist()},
+        "display": _composite_display(item, QUOTE_FLAGS, QUOTE_COLORS, QUOTE_SIZES,
+                                      ("mode", "max_hold_seconds", "glyph_weight", "glyph_interval_seconds",
+                                       "quote_label_gap", "units")),
+    }
+
+
+def _capture_analytics(_chart, item_id, registration):
+    item = registration.series
+    def saved(value):
+        if value is None:
+            return None
+        return asdict(value)
+    return {
+        "id": item_id, "kind": "analytics", "in_gap": registration.in_gap,
+        "data": {"dates": _column(item.source_dates, missing=True), "values": _column(item.values, missing=True),
+                 "convention": saved(item.convention), "trace": saved(item.trace),
+                 "break_before": item._break_before.tolist(),
+                 "max_visual_gap_seconds": item._max_visual_gap_seconds,
+                 "statuses": None if item._statuses is None else list(item._statuses),
+                 "reference_dates": None if item.reference_dates is None else _column(item.reference_dates, missing=True),
+                 "reference_values": None if item.reference_values is None else _column(item.reference_values, missing=True),
+                 "reference_convention": saved(item._reference_convention),
+                 "reference_trace": saved(item._reference_trace), "pair_eligible": item._pair_eligible.tolist(),
+                 "profiles": None if item._profiles is None else [
+                     None if row is None else [list(pair) for pair in row] for row in item._profiles],
+                 "quantiles": None if item._quantiles is None else [
+                     None if row is None else list(row) for row in item._quantiles]},
+        "display": _composite_display(item, ANALYTICS_FLAGS, ANALYTICS_COLORS, ANALYTICS_SIZES,
+                                      ("glyph_weight", "glyph_interval_seconds")),
+    }
+
+
 def _capture_bars(chart) -> BarRecord:
     item = chart.horizontal_bars
     if type(item) is not dcg.PlotColorBars or not item.horizontal:
@@ -193,7 +254,8 @@ def _capture_range_box(tool) -> DrawingRecord:
     }
 
 
-_SOURCE_CAPTURE = {_CandleSeriesAdapter: _capture_candles, PlotEconometricSeries: _capture_econometric}
+_SOURCE_CAPTURE = {_CandleSeriesAdapter: _capture_candles, PlotEconometricSeries: _capture_econometric,
+                   PlotQuoteSeries: _capture_quote, PlotAnalyticsSeries: _capture_analytics}
 _INDICATOR_CAPTURE = {SMA: _capture_sma}
 _DRAWING_CAPTURE = {RangeBoxTool: _capture_range_box}
 
@@ -297,6 +359,18 @@ def capture_chart(chart: DearCyFi, *, validate: bool = True) -> ChartDocument:
 
 
 def _restore_candles(stage, record):
+    if record["kind"] == "candle-layer":
+        data = record["data"]
+        display = _item_kwargs(record["display"])
+        label = display.pop("label")
+        display.pop("no_legend", None)
+        display.pop("ignore_fit", None)
+        item = stage.set_candle_layer(record["id"], dates=data["dates"], opens=data["open"],
+                                      highs=data["high"], lows=data["low"], closes=data["close"],
+                                      volume=data["volume"], in_gap=record["in_gap"], label=label, **display)
+        item.no_legend = record["display"]["no_legend"]
+        item.ignore_fit = record["display"]["ignore_fit"]
+        return
     data = record["data"]
     display = _item_kwargs(record["display"])
     volume = _item_kwargs(display.pop("volume"))
@@ -330,6 +404,20 @@ def _restore_econometric(stage, record):
     stage.register_time_series(record["id"], item, in_gap=record["in_gap"])
 
 
+def _restore_quote(stage, record):
+    data = dict(record["data"])
+    item = PlotQuoteSeries(stage.context, parent=stage, **data, **_item_kwargs(record["display"]))
+    stage.register_time_series(record["id"], item, in_gap=record["in_gap"])
+
+
+def _restore_analytics(stage, record):
+    data = dict(record["data"])
+    gap = data.pop("max_visual_gap_seconds")
+    item = PlotAnalyticsSeries(stage.context, parent=stage, max_visual_gap_seconds=gap,
+                               **data, **_item_kwargs(record["display"]))
+    stage.register_time_series(record["id"], item, in_gap=record["in_gap"])
+
+
 def _restore_bars(stage, record):
     data = record["data"]
     display = _item_kwargs(record["display"])
@@ -356,7 +444,8 @@ def _restore_range_box(stage, record):
 
 
 _SERIES_RESTORE = {"candles": _restore_candles, "econometric": _restore_econometric,
-                   "horizontal-bars": _restore_bars}
+                   "horizontal-bars": _restore_bars, "quote": _restore_quote, "analytics": _restore_analytics,
+                   "candle-layer": _restore_candles}
 _INDICATOR_RESTORE = {"sma": _restore_sma}
 _DRAWING_RESTORE = {"range-box": _restore_range_box}
 
@@ -417,6 +506,10 @@ def _prepare(chart, stage, document):
         manager.time_is_collapsed = True
         manager.active_method = time["active_method"]
         for item_id, entry in stage._time_series.items():
+            if callable(getattr(entry.series, "set_time_projection", None)):
+                entry.series.set_time_projection(
+                    lambda timestamp, registration=entry: manager.time_map.project(
+                        timestamp, in_gap=registration.in_gap))
             dates = manager.time_map.project_many(entry.series.source_dates, in_gap=entry.in_gap)
             entry.series.set_plot_dates(dates)
             stage._plot_dates_by_id[item_id] = dates.copy()
@@ -439,6 +532,12 @@ def _managed_items(chart):
     if chart.candlestick_plot is not None:
         items.append(chart.candlestick_plot._volume_bar_series)
     items.extend(chart.get_time_series(item_id) for item_id in chart.time_series_ids)
+    for registration in chart._time_series.values():
+        item = getattr(registration.series, "candle", registration.series)
+        if isinstance(registration.series, _CandleSeriesAdapter) and registration.series.supplemental:
+            items.append(item._volume_bar_series)
+        if isinstance(item, (PlotQuoteSeries, PlotAnalyticsSeries)) and item.annotation_layer is not None:
+            items.append(item.annotation_layer)
     items.extend(instance.series for instance in chart.indicator_instances.values())
     items.extend(tool._layer for tool in chart.tools if isinstance(tool, RangeBoxTool))
     items.extend(getattr(chart, name) for name in _DIAGNOSTICS)
@@ -545,7 +644,7 @@ def _publish(chart, stage, view):
                 log.exception("Chart restored, but old drawing %r could not be disposed", tool.tool_id)
         for item in managed:
             try:
-                if isinstance(item, (PlotCandleStick, PlotEconometricSeries)):
+                if isinstance(item, (PlotCandleStick, PlotEconometricSeries, PlotQuoteSeries, PlotAnalyticsSeries)):
                     item._clear_active_tooltip()
                 item.delete_item()
             except Exception:
@@ -558,6 +657,8 @@ def _publish(chart, stage, view):
 
 def restore_validated_chart(chart: DearCyFi, document: ChartDocument, *, publish=None) -> None:
     time = document["chart"]["time"]
+    if not chart.allow_time_collapse and time["gaps"] is not None:
+        raise ChartPersistenceError("chart.time.gaps: collapse is unavailable for this elapsed-time chart")
     stage = DearCyFi(
         chart.context, attach=False, _snapshot_staging=True, prewarm=False,
         use_local_time=time["use_local_time"], use_24_hour=time["use_24_hour"],

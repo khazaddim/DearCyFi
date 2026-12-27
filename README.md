@@ -136,6 +136,52 @@ The optional label-overlap and date-context diagnostics reserve `Y2` as a
 hidden fixed scale while enabled. Use `Y1` or `Y3` for application data when
 those diagnostics are active.
 
+## Quote and Analytics Series
+
+`PlotQuoteSeries` draws inward bid/ask brackets, a filled arithmetic midpoint
+diamond and an optional larger hollow displayed-size-weighted diamond. The
+weighted formula is `(ask * bid_size + bid * ask_size) / (bid_size + ask_size)`;
+one zero size is valid, while missing, negative, non-finite or zero-total sizes
+omit only the weighted diamond. A quote datum reports original bid/ask and
+eligible midpoint, not displayed sizes. Use `mode="step"` with a finite positive
+`max_hold_seconds` to carry visible state; it never establishes freshness.
+
+`PlotAnalyticsSeries` draws one scalar metric with immutable
+`AnalyticsConvention(metric, units, normalization=None, position=None, sign=None,
+basis=None)` and `AnalyticsTrace(origin, source=None, model=None,
+configuration=None, minuend=None, reference=None)`. IV, delta, gamma, theta,
+vega and rho use the same renderer; signs and units are not converted. Optional
+reference dates/values are paired by input row, never by nearest time. Provide
+compatible conventions to enable solid links. Optional `profiles` are aligned
+rows of `(value, density)` points over declared plotted support; `quantiles`
+are aligned `(Q05, Q25, Q50, Q75, Q95)` rows. The host supplies uncertainty;
+the renderer normalizes density to unit probability and uses a shared peak
+across the series. Missing profiles/quantiles stay absent.
+
+Both series accept `y_axis` (`Y1` default, `Y2`, `Y3`), `show`, `no_legend`,
+`markers`, `tooltip`, `tooltip_formatter(index, source_timestamp, datum)`,
+`show_details`, `detail_zoom_threshold` (70 px/source second), and
+`detail_font_size` (24 px). Details are native, non-fitting, zoom-gated
+annotations; navigation does not rebuild them. Quote `quote_label_gap` is 6 px
+(0–30 in the fixture); leader length is 8 px and text spacing is 3 px.
+`glyph_weight=0.25` is independent for each series. Quote brackets and point
+markers shrink when crowded and never exceed their pixel cap; violin/quantile
+widths are source-time coordinate widths and grow with X zoom. The minimum
+positive native timestamp spacing determines the interval; an explicit
+`glyph_interval_seconds` overrides it and isolated/equal-time data use 1 second.
+All role colors expose independent RGBA; alpha zero is presentation only.
+Use `configure_display(**options)` for presentation changes and `update_all`
+for atomic replacement of aligned render inputs.
+
+Use `chart.register_time_series("id", series)` for projection and datum hits.
+`chart.set_candle_layer("id", dates=..., opens=..., highs=..., lows=...,
+closes=..., volume=None, label=..., y_axis=..., in_gap="next")` creates an
+independent candle source; `remove_candle_layer("id")` removes it. The primary
+`"candles"` ID remains reserved. Set `allow_time_collapse=False` on an
+inspection pane to reject collapse and collapsed snapshots without changing
+ordinary charts. New snapshots use explicit `quote`, `analytics` and
+`candle-layer` kinds; older readers reject them explicitly.
+
 ## Datum Click Callbacks
 
 Install a chart callback to inspect the exact input row behind a candle or a
@@ -165,6 +211,8 @@ raw `open`, `high`, `low`, `close`, and `volume`. Absent or non-finite volume
 is `None`; explicitly supplied `0.0` remains zero. This does not change the
 zero-filled volume bars or streaming defaults. On restore, saved data is the
 new input: a stored zero cannot reveal whether it was originally defaulted.
+`QuoteDatum` has raw `bid`, `ask` and eligible `midpoint`; absent values are
+`None` and a zero bid is preserved.
 
 Clicks work with tooltips and markers off. Only a primary press and release
 on the same visible datum without dragging reports an event; a line segment

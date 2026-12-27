@@ -14,6 +14,7 @@ from .PyTimeLocator import locator_time3
 from .DCG_Candle_Utils import PlotCandleStick
 from ._chart_document import ChartDocument, read_document, validate_document, write_document
 from ._datum_clicks import _DatumClickDispatcher, _DatumFrameHandler, DatumClickEvent
+from ._quote_common import CompositeSeries
 from .candle_utils.gap_utils import GapCollapseManager
 from .candle_indicators import CandleIndicatorManager
 from .range_box_tools import AnchorTooltipCoordinator, InteractiveTool, RangeBoxDiagnosticSnapshot, RangeBoxGeometry, RangeBoxTool, _box_geometry_from_values
@@ -50,9 +51,10 @@ class TimeSeriesRegistration:
 
 
 class _CandleSeriesAdapter:
-    def __init__(self, candle: PlotCandleStick, chart: object | None = None) -> None:
+    def __init__(self, candle: PlotCandleStick, chart: object | None = None, *, supplemental=False) -> None:
         self.candle = candle
         self.chart = chart
+        self.supplemental = supplemental
 
     @property
     def source_dates(self) -> np.ndarray:
@@ -183,6 +185,7 @@ class DearCyFi(dcg.Plot):
         on_chart_restored: Callable[["DearCyFi"], None] | None = None,
         on_datum_click: Callable[[DatumClickEvent], None] | None = None,
         collapsed_time_cursor_tag: bool = True,
+        allow_time_collapse: bool = True,
         cursor_tag_formatter: locator_time3.DateTimeSpec | Callable[[float], str] | None = None,
         cursor_tag_bullish_color=(0, 255, 0, 255),
         cursor_tag_bearish_color=(255, 0, 0, 255),
@@ -205,6 +208,7 @@ class DearCyFi(dcg.Plot):
         # since the plot needs to know the theme for its time locator font loading logic.
 
         self._on_status = on_status
+        self.allow_time_collapse = bool(allow_time_collapse)
         self.on_chart_restored = on_chart_restored
 
         if not _snapshot_staging:
@@ -555,6 +559,8 @@ class DearCyFi(dcg.Plot):
         self._context_menu_syncing = True
         try:
             self._context_menu_items["collapse"].value = self.time_is_collapsed
+            self._context_menu_items["collapse"].enabled = self.allow_time_collapse
+            self._context_menu_items["vectorized"].enabled = self.allow_time_collapse
             self._context_menu_items["vectorized"].value = self._vectorized_collapse
             self._context_menu_items["source"].value = (
                 f"Collapse source: {self._collapse_source_id or 'not selected'}"
@@ -862,6 +868,7 @@ class DearCyFi(dcg.Plot):
             )
         if (
             mutation_adapter is None
+            and not isinstance(series, CompositeSeries)
             and hasattr(series, "values")
             and hasattr(series, "plot_dates")
             and callable(getattr(series, "update_all", None))
@@ -880,6 +887,50 @@ class DearCyFi(dcg.Plot):
             source_dates.size < 2 or np.all(np.diff(source_dates) >= 0)
         )
         self._sync_context_menu_state()
+
+    def set_candle_layer(self, series_id, *, dates, opens, highs, lows, closes, volume=None,
+                         label="Candle Layer", y_axis=dcg.Axis.Y1, in_gap="next"):
+        """Create/update an independently registered supplemental candle source."""
+        if not isinstance(series_id, str) or not series_id or series_id == "candles":
+            raise ValueError("candle layer ID must be nonempty and cannot be 'candles'")
+        if in_gap not in ("next", "previous"):
+            raise ValueError("in_gap must be 'next' or 'previous'")
+        existing = self._time_series.get(series_id)
+        if existing is not None and not (isinstance(existing.series, _CandleSeriesAdapter)
+                                         and existing.series.supplemental):
+            raise ValueError(f"Time series ID collides with a non-layer series: {series_id!r}")
+        dates = np.asarray(dates, dtype=float)
+        columns = [np.asarray(column, dtype=float) for column in (opens, highs, lows, closes)]
+        if dates.ndim != 1 or any(column.ndim != 1 or len(column) != len(dates) for column in columns):
+            raise ValueError("candle layer dates and OHLC must be aligned one-dimensional arrays")
+        raw = np.full(len(dates), np.nan) if volume is None else np.asarray(volume, dtype=float)
+        if raw.ndim != 1 or len(raw) != len(dates):
+            raise ValueError("candle layer volume must be aligned with dates")
+        if existing is not None:
+            item = existing.series.candle
+            item.y_axis = y_axis
+            item.update_all(dates=dates, opens=columns[0], highs=columns[1], lows=columns[2],
+                            closes=columns[3], volumes=np.where(np.isfinite(raw), raw, 0),
+                            raw_volumes=raw, source_dates=dates)
+            item.label = str(label)
+            self.register_time_series(series_id, existing.series, in_gap=in_gap, replace=True)
+            return item
+        item = PlotCandleStick(self.context, parent=self, dates=dates, opens=columns[0], highs=columns[1],
+                               lows=columns[2], closes=columns[3], volumes=np.where(np.isfinite(raw), raw, 0),
+                               raw_volumes=raw, label=str(label), y_axis=y_axis, volume_kwargs={"show": False})
+        adapter = _CandleSeriesAdapter(item, self, supplemental=True)
+        self.register_time_series(series_id, adapter, in_gap=in_gap)
+        return item
+
+    def remove_candle_layer(self, series_id):
+        """Remove a supplemental candle layer without touching primary candles."""
+        entry = self._time_series.get(series_id)
+        if entry is None or not isinstance(entry.series, _CandleSeriesAdapter) or not entry.series.supplemental:
+            raise ValueError(f"Unknown supplemental candle layer: {series_id!r}")
+        self.unregister_time_series(series_id)
+        entry.series.candle._clear_active_tooltip()
+        entry.series.candle._volume_bar_series.delete_item()
+        entry.series.candle.delete_item()
 
     @property
     def indicator_manager(self):
@@ -2501,6 +2552,10 @@ class DearCyFi(dcg.Plot):
         self._collapse_registered_series(debug=debug, vectorized=False)
 
     def _collapse_registered_series(self, *, debug: bool, vectorized: bool) -> None:
+        if not self.allow_time_collapse:
+            self._set_status("Time collapse is unavailable for this elapsed-time chart.")
+            self._sync_context_menu_state()
+            return
         if self._gap_manager.time_is_collapsed:
             self._set_status("Time is already collapsed. Reload data to collapse again.")
             self._sync_context_menu_state()
@@ -2544,6 +2599,12 @@ class DearCyFi(dcg.Plot):
             )
             for series_id, registration in self._time_series.items()
         }
+        for registration in self._time_series.values():
+            if callable(getattr(registration.series, "set_time_projection", None)):
+                registration.series.set_time_projection(
+                    lambda timestamp, entry=registration: self._gap_manager.time_map.project(
+                        timestamp, in_gap=entry.in_gap)
+                )
         try:
             for series_id, dates in projections.items():
                 self._time_series[series_id].series.set_plot_dates(dates)
@@ -2747,6 +2808,8 @@ class DearCyFi(dcg.Plot):
         return repaired_positions
 
     def axes_resize_callback(self, sender, target, data) -> None:
+        for series in getattr(self, "_quote_composites", ()):
+            series._update_glyphs()
         x_axis_info = data[0]
         min_time = float(x_axis_info[0])
         max_time = float(x_axis_info[1])

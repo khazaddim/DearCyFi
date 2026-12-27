@@ -18,6 +18,15 @@ class PointDatum:
 
 
 @dataclass(frozen=True)
+class QuoteDatum:
+    """Raw top-of-book sides and eligible arithmetic midpoint; absent is None."""
+
+    bid: float | None
+    ask: float | None
+    midpoint: float | None
+
+
+@dataclass(frozen=True)
 class CandleDatum:
     """Raw candle values; absent or non-finite volume is ``None``."""
 
@@ -36,7 +45,7 @@ class DatumClickEvent:
     index: int
     source_timestamp: float
     plot_x: float
-    datum: PointDatum | CandleDatum
+    datum: PointDatum | CandleDatum | QuoteDatum
 
 
 def _number(value):

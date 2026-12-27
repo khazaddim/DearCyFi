@@ -1,8 +1,11 @@
 from .core import DearCyFi
-from ._datum_clicks import CandleDatum, DatumClickEvent, PointDatum
+from ._datum_clicks import CandleDatum, DatumClickEvent, PointDatum, QuoteDatum
 from ._chart_document import ChartDocument, ChartPersistenceError
 from .range_box_tools import InteractiveTool, RangeBoxDiagnosticSnapshot, RangeBoxGeometry, RangeBoxTool, ToolAnchor
 from .econometric_series import PlotEconometricSeries
+from .quote_series import PlotQuoteSeries
+from .analytics_series import PlotAnalyticsSeries
+from ._quote_common import AnalyticsConvention, AnalyticsTrace
 from ._drawing_history import (
 	DrawingChange,
 	DrawingHistory,
@@ -29,6 +32,11 @@ __all__ = [
 	"CandleDatum",
 	"DatumClickEvent",
 	"PointDatum",
+	"QuoteDatum",
+	"PlotQuoteSeries",
+	"PlotAnalyticsSeries",
+	"AnalyticsConvention",
+	"AnalyticsTrace",
 	"ChartDocument",
 	"ChartPersistenceError",
 	"InteractiveTool",
