@@ -917,7 +917,8 @@ class DearCyFi(dcg.Plot):
             return item
         item = PlotCandleStick(self.context, parent=self, dates=dates, opens=columns[0], highs=columns[1],
                                lows=columns[2], closes=columns[3], volumes=np.where(np.isfinite(raw), raw, 0),
-                               raw_volumes=raw, label=str(label), y_axis=y_axis, volume_kwargs={"show": False})
+                               raw_volumes=raw, label=str(label), y_axis=y_axis, volume_kwargs={"show": False},
+                               _allow_empty=True)
         adapter = _CandleSeriesAdapter(item, self, supplemental=True)
         self.register_time_series(series_id, adapter, in_gap=in_gap)
         return item

@@ -249,6 +249,7 @@ class CompositeSeries(dcg.DrawInPlot):
         self._y_axis = y_axis
         self._annotations = NativeAnnotations(self)
         self._datum_targets = {}
+        self._last_datum_point = None
         self._datum_click_enabled = False
         self._datum_handler = _DatumTargetHandler(context, self)
         self._active_tooltip = None
@@ -376,6 +377,7 @@ class CompositeSeries(dcg.DrawInPlot):
         datum = self._datum(index)
         if datum is None:
             return None
+        self._last_datum_point = (index, tuple(target.p1))
         from ._datum_clicks import DatumClickEvent
         return DatumClickEvent(series_id, index, source, plot_x, datum)
 
@@ -383,6 +385,7 @@ class CompositeSeries(dcg.DrawInPlot):
         self._attach()
         self._clear_active_tooltip()
         self._datum_targets = {}
+        self._last_datum_point = None
         self._glyph_scales = []
         self.children = [child for child in self.children if isinstance(child, dcg.uiItem)]
 

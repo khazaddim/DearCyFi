@@ -112,12 +112,14 @@ class PlotCandleStick(dcg.DrawInPlot):
                  time_formatter=None,
                  y_axis: dcg.Axis = dcg.Axis.Y1,
                  raw_volumes: Sized | None = None,
+                 _allow_empty: bool = False,
                  **kwargs) -> None:
         if "axes" in kwargs:
             raise ValueError("axes cannot be supplied with y_axis; use y_axis instead")
         if volume_kwargs is not None and "axes" in volume_kwargs:
             raise ValueError("volume_kwargs cannot contain axes; use y_axis instead")
         self._y_axis = _validate_y_axis(y_axis)
+        self._allow_empty = _allow_empty
         axes = (dcg.Axis.X1, self._y_axis)
         super().__init__(context, axes=axes, **kwargs)
         # For DrawInPlot, default no_legend is True
@@ -541,6 +543,8 @@ class PlotCandleStick(dcg.DrawInPlot):
         """Ensure that no arrays are empty and are not None."""
         series_names = ['dates', 'source_dates', 'opens', 'closes', 'lows', 'highs', 'volumes']
         arrays = [self._dates, self._source_dates, self._opens, self._closes, self._lows, self._highs, self._volumes]
+        if self._allow_empty and all(arr is not None and len(arr) == 0 for arr in arrays):
+            return
         
         empty_series = []
         for name, arr in zip(series_names, arrays):
