@@ -169,13 +169,15 @@ pricing model. `show_greek_candles=False` is independent of `show_violins` and
 midpoint is a separate filled diamond (default radius 6 px), behind the square
 when coincident. The candle wick joins Greek-at-underlying-high and
 Greek-at-underlying-low, including inverted signed put delta; the body joins
-Greek-at-open and Greek-at-close and uses a doji for equal values. Missing
-components remain absent; a missing midpoint is never inferred from Greek OHLC
-or copied from the primary estimate. Endpoint labels include units, optional
-underlying prices and the declared source interval; midpoint labels include the
-supplied basis. Candle width defaults to 0.5 of the supplied interval (or the
-analytics glyph interval for a zero-length interval); override it with
-`greek_candle_width_seconds` in native time coordinates. The independent
+Greek-at-open and Greek-at-close and uses a doji for equal values. Bodies are
+hollow; their outlines and wicks default to the same gold as the violin and
+quantile strokes. Up, down and doji outlines can still be styled independently.
+Missing components remain absent; a missing midpoint is never inferred from
+Greek OHLC or copied from the primary estimate. Endpoint labels include units,
+optional underlying prices and the declared source interval; midpoint labels
+include the supplied basis. Candle width defaults to 0.5 of the supplied
+interval (or the analytics glyph interval for a zero-length interval); override
+it with `greek_candle_width_seconds` in native time coordinates. The independent
 `greek_candle_*` color/size settings include body/up/down, wick, midpoint,
 endpoint/annotation roles and stroke thickness. Snapshots retain these public
 inputs and display settings, but not private source/calculation IDs.

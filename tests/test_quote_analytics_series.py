@@ -258,6 +258,48 @@ def test_greek_candle_roles_midpoint_missing_and_independent_modes():
     assert series._show_quantiles
 
 
+def test_greek_candles_are_hollow_gold_and_keep_independent_color_roles():
+    chart = _chart()
+    rows = [GreekCandle(8, 18, -.18, -.22, -.16, -.19),
+            GreekCandle(18, 28, -.18, -.22, -.16, -.17),
+            GreekCandle(28, 38, -.17, -.19, -.15, -.17)]
+    series = _analytics(chart, greek_candles=rows, show_greek_candles=True,
+                        show_quantiles=True, show_violins=True, markers=False,
+                        greek_candle_width_seconds=10)
+
+    def primitives(kind):
+        return [child for child in series.children if isinstance(child, kind)]
+
+    def rgba(value):
+        return tuple(dcg.color_as_ints(value))
+
+    gold = (245, 183, 99, 255)
+    assert series._outer_spine_color == series._violin_outline_color[:3] + (255,)
+    assert series._greek_candle_body_color == series._greek_candle_up_color == gold
+    assert series._greek_candle_down_color == series._greek_candle_wick_color == gold
+    assert series._greek_candle_midpoint_color == (245, 212, 114, 255)
+    assert len(primitives(dcg.DrawRect)) == 2
+    for rect in primitives(dcg.DrawRect):
+        assert rgba(rect.color) == gold
+        assert rgba(rect.fill)[3] == 0
+    for line in primitives(dcg.DrawLine):
+        if line.p1[0] == line.p2[0] == 10:
+            assert rgba(line.color) == gold
+    doji = next(line for line in primitives(dcg.DrawLine) if line.p1 == (25, -.17))
+    assert doji.p2 == (35, -.17) and rgba(doji.color) == gold
+
+    series.configure_display(greek_candle_up_color=(1, 2, 3, 70),
+                             greek_candle_down_color=(4, 5, 6, 80),
+                             greek_candle_body_color=(7, 8, 9, 90),
+                             greek_candle_wick_color=(10, 11, 12, 100))
+    assert [rgba(rect.color) for rect in primitives(dcg.DrawRect)] == [(4, 5, 6, 80), (1, 2, 3, 70)]
+    assert all(rgba(rect.fill)[3] == 0 for rect in primitives(dcg.DrawRect))
+    wick = next(line for line in primitives(dcg.DrawLine) if line.p1 == (10, -.22))
+    assert rgba(wick.color) == (10, 11, 12, 100)
+    doji = next(line for line in primitives(dcg.DrawLine) if line.p1 == (25, -.17))
+    assert rgba(doji.color) == (7, 8, 9, 90)
+
+
 def test_greek_candle_snapshot_projection_and_visibility():
     chart = _chart()
     series = _analytics(chart, greek_candles=_greek_rows(), show_greek_candles=True, show_details=True,

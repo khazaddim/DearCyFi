@@ -21,8 +21,8 @@ ANALYTICS_COLORS = {
     "outer_tick_color": (245, 183, 99, 255), "inner_tick_color": (245, 183, 99, 255),
     "median_color": (226, 232, 243, 255), "annotation_text_color": (226, 232, 243, 255),
     "annotation_leader_color": (140, 155, 177, 255), "annotation_background_color": (19, 24, 34, 0),
-    "greek_candle_body_color": (140, 155, 177, 255), "greek_candle_up_color": (67, 206, 195, 255),
-    "greek_candle_down_color": (243, 139, 168, 255), "greek_candle_wick_color": (226, 232, 243, 255),
+    "greek_candle_body_color": (245, 183, 99, 255), "greek_candle_up_color": (245, 183, 99, 255),
+    "greek_candle_down_color": (245, 183, 99, 255), "greek_candle_wick_color": (245, 183, 99, 255),
     "greek_candle_midpoint_color": (245, 212, 114, 255), "greek_candle_annotation_color": (226, 232, 243, 255),
     "greek_candle_open_color": (226, 232, 243, 255), "greek_candle_high_color": (226, 232, 243, 255),
     "greek_candle_low_color": (226, 232, 243, 255), "greek_candle_close_color": (226, 232, 243, 255),
@@ -312,7 +312,7 @@ class PlotAnalyticsSeries(CompositeSeries):
                              color=body_color, thickness=-self._greek_candle_stroke_thickness)
             else:
                 dcg.DrawRect(self.context, pmin=(left, candle.open), pmax=(right, candle.close),
-                             color=body_color, fill=body_color, thickness=-self._greek_candle_stroke_thickness)
+                             color=body_color, fill=0, thickness=-self._greek_candle_stroke_thickness)
         elif candle.open is not None or candle.close is not None:
             value = candle.open if candle.open is not None else candle.close
             dcg.DrawCircle(self.context, center=(x, value), radius=0, color=0, fill=0)
