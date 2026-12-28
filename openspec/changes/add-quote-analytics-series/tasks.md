@@ -10,6 +10,7 @@
 - [x] 2.3 Add supplemental candle-layer registration/removal, quote datum payload and dispatch integration, and record-aware tooltip formatters. Use `PlotEconometricSeries` as the native show/legend/rebuild reference and reuse `_DrawnHoverCondition` and existing datum dispatch; include private annotation resources in that lifecycle without shadowing native visibility/identity.
 - [x] 2.4 Enforce the opt-in elapsed-time policy without changing ordinary chart controls. Update library documentation for APIs, units, visual defaults, spacing and transparency semantics, lookup, and compatibility.
 - [x] 2.5 Reuse one native annotation builder for quote/endpoint/quantile labels: private non-fitting `DrawInPlot`, outer zoom `DrawingClip`, point-bounds `DrawingClip(clip_rendering=False)`, then `DrawingScale` with both scaling overrides and negative pixel text/stroke sizes. Cache source-time/unit text and measured widths; synchronize private-layer axes, visibility and lifecycle on discrete changes. Prohibit label-related Python zoom/pan/resize callbacks or per-frame polling/rebuilds. Expose independent quote label gap and documented role RGBA/size settings.
+- [ ] 2.6 Add the optional Greek-valued candle overlay to `PlotAnalyticsSeries`: validate aligned interval/Greek OHLC and optional midpoint/basis inputs, preserve endpoint roles and signed conventions, draw the quote-style midpoint diamond and label, reuse native zoom detail, and keep visibility/style independent of quantiles/violins and the primary estimate. Organize named mode inputs/styles and retain existing switches.
 
 ## 3. Build the demo workspace
 
@@ -17,11 +18,13 @@
 - [x] 3.2 Link elapsed-time navigation and cursor, add independent metric scales, source controls, native/matched time bases, and frozen profile/variant diagnostics. Expose all mockup visual knobs plus RGB/alpha controls, fixture defaults and explicit Reset view; preserve navigation/pin/generation on presentation changes and hide links to hidden sources.
 - [x] 3.3 Bind current-generation datum hits to exact record IDs; implement persistent pin, linked input highlighting, Clear, Reveal, and stale work handling.
 - [ ] 3.4 Deliver all fixture scenarios, seed/reset and deterministic event playback, including the V2 visual fixture with Delta/IV/Vega, equal/unequal/missing/zero displayed sizes, earlier/later/same-time and non-nearest reference pairs, skewed supplied uncertainty and estimate/median differences; ensure tab exit, repeated Play/Pause, and contract changes do not affect the existing tabs. Add the README walkthrough for visual semantics, all controls and close-up inspection.
+- [ ] 3.5 Add a labeled synthetic Greek candle sensitivity fixture and controls; show a midpoint-based put delta with a distinguishable diamond and square, endpoint-role labels, missing components and an inverted Greek-at-underlying-high/low ordering without implying uncertainty or a pricing model. Group Greek candles, violins and quantiles in labeled control sections and keep them independently selectable.
 
 ## 4. Integrate chart persistence
 
 - [x] 4.1 Add explicit validators and capture/restore handlers for quote, analytics and supplemental candles, including sizes, paired-reference and uncertainty inputs plus allowlisted visual settings; derive weighted midpoints on restore and keep primary candles, drawing history, private lineage boundaries and visibility semantics unchanged.
 - [x] 4.2 Rebind fixture provenance only after validating exact identity and data/order following successful restore; cover unresolved references and invalid/collapsed-document rollback.
+- [ ] 4.3 Extend analytics snapshot capture/restore with canonical Greek candle inputs and allowlisted visibility/styles; reject invalid aligned data atomically and exclude private source/calculation IDs.
 
 ## 5. Verify and deliver
 

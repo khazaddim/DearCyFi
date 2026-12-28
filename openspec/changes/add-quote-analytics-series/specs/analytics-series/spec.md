@@ -120,6 +120,70 @@ the renderer SHALL NOT infer uncertainty.
 - **THEN** the available overlay can render independently and missing uncertainty remains absent
 - **AND** no distribution is calculated from candles, spread or a financial model.
 
+### Requirement: Greek-Valued Candle Input Overlay
+
+`PlotAnalyticsSeries` SHALL offer an optional, independently controllable
+Greek-valued candle overlay from aligned host-supplied records. It SHALL draw
+Greek values at underlying candle open, high, low and close as a literal candle
+in the primary Greek metric's units. It SHALL NOT calculate Greeks or relabel
+values as quantiles. The overlay SHALL default off and share the owning legend.
+
+#### Scenario: Compare a midpoint-based Greek to underlying candle inputs
+- **WHEN** a host supplies the Greek at underlying open, high, low and close and separately supplies the preferred estimate calculated at a candle midpoint
+- **THEN** the body connects Greek-at-open and Greek-at-close, the wick connects Greek-at-high and Greek-at-low, and the preferred estimate remains a distinct marker
+- **AND** the host's midpoint basis is not inferred by DearCyFi, and the overlay is not labeled as uncertainty or as a price candle.
+- **AND** no model inputs, midpoint substitute or candle-derived uncertainty are inferred.
+
+#### Scenario: Distinguish the candle midpoint from the preferred estimate and Q50
+- **WHEN** the candle mode is enabled and a host supplies a Greek midpoint equal to the preferred primary estimate, while quantiles are also enabled
+- **THEN** the candle midpoint is a filled diamond, using the quote-series pattern, and the preferred estimate retains its square; coincident values remain distinguishable and the diamond is drawn behind the square
+- **AND** the midpoint label identifies `Greek at underlying midpoint`, its Greek value/unit and any supplied basis; it is not labeled Q50 or inferred from Greek OHLC values.
+- **AND** the candle midpoint is optional and host-supplied, while the preferred estimate remains a separate marker.
+
+#### Scenario: Keep an unavailable midpoint absent
+- **WHEN** Greek candle OHLC is supplied but the host supplies no Greek midpoint
+- **THEN** the candle still draws, but no midpoint diamond or midpoint label is fabricated from Greek OHLC or silently copied from the primary estimate
+- **AND** the primary estimate marker and independently enabled quantile/violin modes retain their own meanings.
+
+#### Scenario: Preserve signed endpoint meaning
+- **WHEN** an underlying high produces a numerically lower signed put delta than the underlying low
+- **THEN** each endpoint retains its `at underlying high` or `at underlying low` identity and the candle is ordered geometrically without swapping the supplied roles
+- **AND** body direction/color, when shown, is based on Greek-at-close versus Greek-at-open, not on underlying price direction.
+
+#### Scenario: Show only supplied Greek candle components
+- **WHEN** one Greek endpoint is unavailable or open and close produce equal Greek values
+- **THEN** unavailable values remain absent without fabricating extrema or a path, and equal open/close values produce a doji rather than an invented body
+- **AND** an invalid aligned replacement fails before publication and leaves the prior overlay and interaction targets unchanged.
+
+### Requirement: Greek Candle Overlay Detail and Independence
+
+The Greek candle overlay SHALL reuse native zoom-gated non-fitting numerical
+annotations and preserve the owning series' axis and projected time anchors.
+It SHALL identify each Greek endpoint by its underlying input role and expose
+independent RGBA roles for body, wick and detail. It SHALL NOT affect or
+replace quantile/violin display.
+
+#### Scenario: Inspect hypothetical Greek values at close-up
+- **WHEN** a user zooms into an overlay with supplied Greek values and optional underlying input prices
+- **THEN** labels identify `Greek at underlying open/high/low/close`, each Greek value and unit, and any supplied input price and candle interval
+- **AND** the primary preferred estimate stays distinct and labels never call these values Q05/Q25/Q50/Q75/Q95.
+- **AND** if a Greek midpoint is supplied, its diamond and label identify it at its own anchor without replacing the primary square or quantile median.
+
+#### Scenario: Toggle or hide the Greek candle independently
+- **WHEN** a user disables quantiles or violins, changes Greek candle visibility, or hides the analytics legend
+- **THEN** the Greek candle remains independently controllable while enabled and disappears with its owning legend; quantiles/violins keep their own switches
+- **AND** ordinary zoom, pan and resize preserve cached labels without label-related Python callbacks or fit/hit leakage.
+
+#### Scenario: Project candle width without moving data
+- **WHEN** a registered analytics item is collapsed and restored with a Greek candle overlay
+- **THEN** candle width uses native time coordinates and an explicit interval or documented interval fallback
+- **AND** source-time widths are not added directly to collapsed coordinates; data and endpoint roles remain unchanged.
+
+#### Scenario: Select named analytics modes independently
+- **WHEN** a host selects violin, quantile or Greek candle inputs, visibility and styles by named mode
+- **THEN** the modes are independently selectable and combinable; existing `show_violins` and `show_quantiles` remain supported
+- **AND** the Greek candle mode has its own switch and midpoint RGBA role; the midpoint belongs to that mode and enabling it does not enable or disable another mode.
+
 ### Requirement: Shared Uncertainty Density Scale
 
 Profiles SHALL use unit-probability normalization over declared support and one

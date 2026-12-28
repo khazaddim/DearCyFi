@@ -33,3 +33,22 @@ preserve analytic semantics without asserting model lineage.
 - **WHEN** a document has unequal quote columns, unsupported analytic metadata, an unknown kind, or a duplicate/reserved layer ID
 - **THEN** restore fails explicitly with record or field context and leaves the existing chart intact
 - **AND** invalid replacement does not publish any partial series state.
+
+### Requirement: Persist Greek Candle Overlay Inputs
+
+The existing `analytics` kind SHALL optionally persist aligned Greek candle
+records, public descriptors and allowlisted Greek candle presentation settings.
+Canonical interval and host-supplied Greek/optional underlying input values
+SHALL round trip without computing a model result or persisting private IDs.
+
+#### Scenario: Restore a Greek candle without a model
+- **WHEN** an analytics snapshot contains a Greek candle overlay, supplied underlying OHLC and midpoint basis, and customized visibility/colors
+- **THEN** the reopened analytics item reproduces the same supplied Greek values and endpoint roles with the existing visible-on-reopen policy
+- **AND** it requires no provider, model or private record ID and does not invent a midpoint estimate.
+- **AND** a supplied midpoint restores as a distinct diamond/label without copying the primary estimate or deriving a midpoint from Greek OHLC.
+- **AND** optional midpoint and basis persist independently of the primary estimate and quantiles; allowlisted midpoint display settings round trip without projected geometry.
+
+#### Scenario: Reject invalid Greek candle data atomically
+- **WHEN** a snapshot supplies misaligned Greek candle rows, invalid interval bounds or invalid Greek candle visual settings
+- **THEN** restore reports the offending field and leaves existing chart data, view and registrations unchanged
+- **AND** missing optional Greek values stay absent rather than becoming zeros.

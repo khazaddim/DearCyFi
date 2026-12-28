@@ -19,6 +19,13 @@ provide quote composites, unit-aware comparisons, or linked provenance inspectio
   larger hollow weighted diamonds; distinct reference circles and estimate
   squares at their own timestamps; exact selected-pair links, optional dotted
   chronological guides, and host-supplied violin/quantile uncertainty overlays.
+- Add an optional Greek-valued candle overlay to `PlotAnalyticsSeries`. It
+  displays host-supplied hypothetical Greeks evaluated at an underlying
+  candle's open, high, low and close, with a labeled midpoint diamond using
+  the quote-series pattern. This is a selectable analytics mode alongside
+  violins and quantiles, which remain available independently. Zoom detail
+  identifies each underlying input and Greek output; the renderer does not
+  calculate Greeks from candle prices.
 - Expose independent quote/analytics glyph weights, zoom-gated numerical labels
   and quote-label spacing, plus explicit role-based color and transparency
   controls for strokes, markers, fills, quantiles and annotations. Reuse the
@@ -36,7 +43,8 @@ provide quote composites, unit-aware comparisons, or linked provenance inspectio
   interaction, and restore without providers, credentials, or a pricing engine.
 - Extend single-chart snapshots with explicit quote, analytics, and supplemental
   candle-layer kinds, including the new canonical size, paired-reference and
-  uncertainty display inputs and allowlisted visual settings. Keep workspace
+  uncertainty display inputs and allowlisted visual settings. Persist optional
+  Greek candle overlay inputs and presentation under the analytics kind. Keep workspace
   identity, research lineage, and live bindings outside chart documents.
 
 Existing chart and demo behavior stays the default. Older readers reject the new

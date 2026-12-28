@@ -21,6 +21,9 @@ The demo tab bar and provider-neutral `DatumInspector` live in the
 - Deliver reusable series and a real demo consumer incrementally without waiting
   for external data or a research host.
 - Keep native time, comparison valuation, and exact-record provenance distinct.
+- Show how a candle-derived Greek varies with underlying OHLC inputs without
+  conflating a hypothetical calculation with a probability distribution or
+  moving the preferred estimate.
 - Do not add provider/lake/credential dependencies, calculate a financial model,
   infer latency, normalize corporate actions, rebuild the data lake, or certify
   market-data quality or model accuracy.
@@ -41,7 +44,7 @@ payload/JSON boundary and NaN in render arrays.
 | Surface | Proposed shape |
 | --- | --- |
 | `PlotQuoteSeries(context, *, dates, bids, asks, ...)` | Optional `source_dates`, `midpoint_eligible`, `bid_sizes`, `ask_sizes`, `break_before`; `mode="observations"` or `"step"` with a finite positive `max_hold_seconds`; `show_bid`, `show_ask`, `show_midpoint`, `show_weighted_midpoint`, `show_band`, `markers`, `tooltip`; explicit component colors, stroke/marker sizes, `glyph_weight`, optional `glyph_interval_seconds`, and detail-label settings below. |
-| `PlotAnalyticsSeries(context, *, dates, values, convention, trace, ...)` | Optional `source_dates`, `break_before`, `max_visual_gap_seconds`, aligned `statuses`; existing scalar line/marker controls and `connect` (default off); one immutable primary `AnalyticsConvention` and `AnalyticsTrace`. Optional aligned `reference_dates`, `reference_values`, `reference_convention`, `reference_trace`, distribution profiles and quantile summaries add paired-comparison visuals without changing the primary scalar's meaning. Explicit `show_reference`, `show_pair_links`, `show_violins`, `show_quantiles`, `show_guides`, `glyph_weight`, optional `glyph_interval_seconds`, marker shapes, role colors and detail-label settings. |
+| `PlotAnalyticsSeries(context, *, dates, values, convention, trace, ...)` | Optional `source_dates`, `break_before`, `max_visual_gap_seconds`, aligned `statuses`; existing scalar line/marker controls and `connect` (default off); one immutable primary `AnalyticsConvention` and `AnalyticsTrace`. Optional aligned `reference_dates`, `reference_values`, `reference_convention`, `reference_trace`, distribution profiles and quantile summaries add paired-comparison visuals without changing the primary scalar's meaning. Optional aligned `greek_candles` and `show_greek_candles=False` add a separate candle-input sensitivity overlay. Explicit `show_reference`, `show_pair_links`, `show_violins`, `show_quantiles`, `show_guides`, `glyph_weight`, optional `glyph_interval_seconds`, marker shapes, role colors and detail-label settings. |
 | Both series | `label`, `y_axis=dcg.Axis.Y1`, `no_legend=False`, optional `tooltip_formatter`, and supported parent/plot-item options. `update_all` takes the required render columns and their aligned optional columns as complete replacement data, plus optional `label`; omit aligned options to reset them to their documented defaults, not to reuse unrelated rows. Style changes are separate from data replacement. `source_dates`, `plot_dates`, `set_plot_dates`, and `restore_source_dates` follow the existing registration protocol. |
 | `DearCyFi.set_candle_layer(series_id, *, dates, opens, highs, lows, closes, volume=None, label, y_axis=dcg.Axis.Y1, in_gap="next")` | Create/update a registered supplemental source owned by this chart using the existing candle renderer. `remove_candle_layer(series_id)` removes it. Reject collisions with the primary/reserved ID or a non-layer series. Store optional raw volume for inspection/snapshot; no supplemental volume plot is required. |
 | `DearCyFi(..., allow_time_collapse=True)` | Runtime chart policy; synthetic workspace creates every pane with `False`. Both collapse entry points, the menu, and restore honor it. Do not persist the host's policy as chart data. |
@@ -166,6 +169,97 @@ the same registered time map as the primary dates. Extend common projection
 preparation to project secondary source anchors transactionally; never clamp a
 reference to the primary span or add a source-time width/offset directly to a
 collapsed coordinate. Native elapsed-time workspace panes keep collapse disabled.
+
+#### Greek-valued candle overlay
+
+This is a distinct optional overlay owned by `PlotAnalyticsSeries`, not a
+second analytics renderer, a quantile replacement, or a supplemental price
+candle. It answers: "How much does the Greek change when the underlying candle
+open, high, low or close is substituted for the preferred underlying input?"
+The host calculates and supplies each hypothetical Greek. DearCyFi SHALL NOT
+price contracts, choose a candle midpoint, assume a model, infer IV, or
+transform OHLC prices into Greek values.
+
+Proposed aligned input: `greek_candles` is a row-aligned sequence of
+`None` or a record containing `interval_start`, `interval_end`, `open`,
+`high`, `low`, `close`; optional `midpoint`, `underlying_open`, `underlying_high`,
+`underlying_low`, `underlying_close`, `underlying_midpoint`,
+`midpoint_basis`, and public `source`/`calculation` descriptors. All Greek
+values use the primary analytics convention and its units. The candle's
+open/close are the host's Greek values evaluated at the underlying candle's
+open/close; high/low are evaluated at the underlying candle's high/low.
+The optional underlying fields are for explicit input inspection, not
+coordinate conversion. The primary `values` remain the preferred estimate
+(for example, the Greek evaluated at a candle midpoint when the host declares
+that basis); it is not inferred from, or required to equal, the candle fields.
+The optional `midpoint` is a host-supplied Greek value for the candle's
+underlying midpoint, not an average of the Greek OHLC endpoints. It is drawn
+as part of the candle mode; it is not implicitly copied from `values`, and
+missing midpoint data stays absent. When a host supplies the same value as
+both primary estimate and candle midpoint, both representations may coexist
+at that coordinate without changing either datum.
+The demo's exact input candle ID and other private record IDs stay in its
+fixture/store binding, not in chart snapshots.
+
+The overlay is a literal candle in the Greek Y-axis: a wick between the
+Greek evaluated at underlying high and the Greek evaluated at underlying low;
+a body between the Greek evaluated at underlying open and close. Endpoint
+roles are retained even when Greek-at-underlying-high is numerically below
+Greek-at-underlying-low, as can happen for signed put delta. The body is
+ordered geometrically without changing its endpoint roles; a zero-height
+open/close body is a doji. It is not a min/max claim about all possible
+Greek values or an interpolation through the candle; the wick and body do
+not imply a continuous Greek trajectory. Body color, when enabled, denotes
+Greek-at-close relative to Greek-at-open, not underlying price direction.
+
+Use an explicit candle-width setting in native time coordinates, derived
+from the supplied interval (default 0.5 of the interval) when no width is
+supplied; for a zero-length interval use the existing analytics glyph
+interval policy without inventing a candle interval. The center is the
+primary row's plotted timestamp, not necessarily the midpoint of the source
+interval; preserve the declared interval for labels and inspection. Apply
+the existing registered time projection to the center and width endpoints
+transactionally, including when the primary timestamp and candle interval
+come from different source times. The synthetic elapsed-time panes keep
+collapse disabled. Missing endpoints remain absent: available body or
+endpoint components may draw independently without fabricating missing
+values. The preferred estimate square remains visible when enabled.
+The preferred estimate keeps its existing square when enabled; the candle
+midpoint uses the quote-series filled-diamond pattern, with a separate
+midpoint color and a screen-pixel radius larger than the estimate square
+so coincident values remain distinguishable. The diamond is drawn behind
+the square when they coincide. Its label identifies `Greek at underlying
+midpoint` and the supplied Greek value/unit; when `midpoint_basis` is
+provided it is included in the detail/tooltip. It is not the quantile
+median and is not labeled Q50. The candle mode is independently selectable
+alongside `show_violins` and `show_quantiles`; enabling it does not disable
+those modes, and enabling either of them does not disable the candle mode.
+
+Use the existing native non-fitting annotation builder for zoom-gated
+labels: `Greek at underlying open`, `Greek at underlying high`,
+`Greek at underlying low`, `Greek at underlying close`, with each numeric
+Greek value and unit, plus `Greek at underlying midpoint` when supplied.
+At a suitable detail zoom, include the supplied
+underlying input price when available and the source candle interval/time
+zone; never call these labels probability quantiles. Add explicit RGBA
+controls for body, wick, midpoint and endpoint/annotation roles, and an independent
+visibility switch. The overlay shares the owning analytics legend and
+datum/tooltip lifecycle; it never creates a second legend entry or a
+secondary primary datum index. An optional host tooltip may expose the
+source candle ID and calculation lineage without writing private IDs to
+the chart snapshot. The overlay SHALL be independently toggleable from
+quantiles and violins, default off, and SHALL NOT change existing defaults.
+
+Organize the analytics API and demo controls into named display modes:
+`violin`, `quantiles`, and `greek_candle`. The names are conceptual groupings,
+not mutually exclusive presets: multiple modes may be enabled together.
+Keep their input columns and style controls separate and expose a shared
+visibility control for each mode. The existing `show_violins` and
+`show_quantiles` options remain supported; `show_greek_candles` is the new
+counterpart. Group the demo controls in clearly labeled **Violin**,
+**Quantiles**, and **Greek candle** sections, each with its own toggle and
+relevant style controls. Shared analytics settings such as glyph weight,
+details and endpoint/reference controls stay outside those sections.
 
 #### Numerical detail and styles
 
@@ -411,6 +505,11 @@ unchanged. Persist canonical source columns, order, declared serializable
 descriptors, gap policy, and allowlisted display options. Include supplied bid/ask
 sizes, paired-reference source timestamps/values and public descriptors, density
 profiles with declared support, and quantile summaries as canonical render inputs.
+Also persist optional aligned Greek candle inputs (interval, Greek OHLC,
+optional Greek midpoint and underlying OHLC/midpoint/basis and public
+descriptors) and allowlisted
+overlay visibility/styles under the `analytics` kind. Do not persist private
+source/calculation IDs, derived geometry or projected coordinates.
 Allowlist the component/overlay switches, glyph weights/nominal interval,
 screen-pixel sizes, detail threshold/font/gap options and role RGBA colors. Derive
 both arithmetic and eligible weighted midpoints on restore; do not store derived

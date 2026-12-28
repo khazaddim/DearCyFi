@@ -68,6 +68,25 @@ uncertainty SHALL be labeled synthetic.
 - **WHEN** the user activates Reset view
 - **THEN** the initial linked X and metric-appropriate independent Y ranges are restored without regenerating records or silently clearing the pin.
 
+### Requirement: Synthetic Greek Candle Sensitivity Fixture
+
+The demo SHALL offer an independently toggleable Greek candle overlay and
+labeled synthetic inputs for comparing a candle-midpoint Greek with Greek
+values evaluated at underlying candle open, high, low and close. It SHALL
+explain that these are hypothetical host-supplied calculations.
+
+#### Scenario: Compare a midpoint put delta with candle input sensitivity
+- **WHEN** a user enables the Greek candle overlay in the synthetic fixture and zooms into a put-delta candle
+- **THEN** the preferred midpoint estimate remains distinct and the literal candle shows the Greek at each underlying OHLC input with labeled units and endpoint roles
+- **AND** a numerically lower Greek-at-underlying-high than Greek-at-underlying-low remains correctly labeled and is not sorted as if it were a probability range.
+- **AND** the candle midpoint is shown as the quote-style filled diamond with its own label; when equal to the preferred estimate, the square and diamond remain distinguishable.
+
+#### Scenario: Keep overlay presentation separate from fixture data
+- **WHEN** a user toggles Greek candles or edits their RGBA settings while a record is pinned
+- **THEN** fixture data, generation, selected profile, pin and navigation remain unchanged
+- **AND** Greek candles, quantiles and violins are independently selectable modes; disabling one does not disable the others, and the walkthrough distinguishes the three displays.
+- **AND** the controls window groups them under **Violin**, **Quantiles**, and **Greek candle**, each with its own toggle and style controls; shared analytics controls stay outside these groups.
+
 ### Requirement: Deterministic Fixture Playback and Walkthrough
 
 Playback SHALL start paused, expose its boundary, and provide Play/Pause/Step/Reset.
