@@ -5,7 +5,7 @@ from .range_box_tools import InteractiveTool, RangeBoxDiagnosticSnapshot, RangeB
 from .econometric_series import PlotEconometricSeries
 from .quote_series import PlotQuoteSeries
 from .analytics_series import PlotAnalyticsSeries
-from ._quote_common import AnalyticsConvention, AnalyticsTrace
+from ._quote_common import AnalyticsConvention, AnalyticsTrace, GreekCandle
 from ._drawing_history import (
 	DrawingChange,
 	DrawingHistory,
@@ -37,6 +37,7 @@ __all__ = [
 	"PlotAnalyticsSeries",
 	"AnalyticsConvention",
 	"AnalyticsTrace",
+	"GreekCandle",
 	"ChartDocument",
 	"ChartPersistenceError",
 	"InteractiveTool",

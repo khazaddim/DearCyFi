@@ -1,3 +1,4 @@
+import asyncio
 import math
 import sys
 from copy import deepcopy
@@ -8,7 +9,7 @@ import numpy as np
 import pytest
 
 from dearcyfi import (AnalyticsConvention, AnalyticsTrace, ChartPersistenceError, DearCyFi,
-                      PlotAnalyticsSeries, PlotQuoteSeries, QuoteDatum)
+                      GreekCandle, PlotAnalyticsSeries, PlotQuoteSeries, QuoteDatum)
 
 
 def _chart(**kwargs):
@@ -207,3 +208,230 @@ def test_rendered_quote_legend_hides_native_annotation_layer():
     assert not quote.annotation_layer.show
     click(position)
     assert quote.annotation_layer.show
+
+
+def _greek_rows():
+    return [GreekCandle(8, 18, -.18, -.22, -.16, -.19, -.20,
+                        450, 451, 449, 450.2, 450.1, "underlying midpoint",
+                        "synthetic candle", "hypothetical"),
+            GreekCandle(18, 28, -.18, None, -.15, -.18),
+            GreekCandle(28, 38, -.17, -.19, -.15, -.17, -.17)]
+
+
+def test_greek_candle_roles_midpoint_missing_and_independent_modes():
+    chart = _chart()
+    series = _analytics(chart, greek_candles=_greek_rows(), show_greek_candles=True,
+                        show_quantiles=True, show_violins=True, show_details=True,
+                        greek_candle_width_seconds=4, greek_candle_midpoint_radius=7)
+    assert series.greek_candles[0].high < series.greek_candles[0].low
+    assert series.greek_candles[1].high is None and series.greek_candles[1].midpoint is None
+    def primitives(kind):
+        return [child for child in series.children if isinstance(child, kind)]
+    def polygons():
+        return [child for child in series.children if isinstance(child, dcg.DrawingScale)
+                for child in child.children if isinstance(child, dcg.DrawPolygon)]
+    assert any(line.p1 == (10, -.22) and line.p2 == (10, -.16) for line in primitives(dcg.DrawLine))
+    assert any(rect.pmin == (8, -.18) and rect.pmax == (12, -.19) for rect in primitives(dcg.DrawRect))
+    assert any(line.p1 == (28, -.17) and line.p2 == (32, -.17) for line in primitives(dcg.DrawLine))
+    assert any([tuple(point) for point in poly.points] == [(0, -7), (7, 0), (0, 7), (-7, 0)]
+               for poly in polygons())
+    assert len([item for item in series.annotation_layer.children[0].children
+                if "Greek at underlying midpoint" in item.children[0].children[-1].text]) == 2
+    assert any("underlying midpoint" in item.text and "450.1" in item.text
+               for item in series._annotations.items)
+    assert any("Greek at underlying high" in item.text and "-0.22" in item.text
+               for item in series._annotations.items)
+    assert not any("Q50" in item.text and "Greek" in item.text for item in series._annotations.items)
+    before = list(series.children)
+    with pytest.raises(ValueError, match="interval_end"):
+        GreekCandle(20, 10, 1, 2, 0, 1)
+    with pytest.raises(ValueError, match="high"):
+        GreekCandle(8, 18, 1, float("inf"), 0, 1)
+    for bad in ([None], [{"interval_start": 20, "interval_end": 10}, None, None]):
+        with pytest.raises(ValueError, match="greek|aligned"):
+            series.update_all(dates=[10, 20, 30], values=[-.2, -.2, -.2], greek_candles=bad)
+        assert series.children == before
+    series.configure_display(show_violins=False, show_quantiles=False)
+    assert series._show_greek_candles and any(isinstance(child, dcg.DrawRect) for child in series.children)
+    series.configure_display(show_greek_candles=False, show_quantiles=True)
+    assert not any(isinstance(child, dcg.DrawRect) for child in series.children)
+    assert series._show_quantiles
+
+
+def test_greek_candle_snapshot_projection_and_visibility():
+    chart = _chart()
+    series = _analytics(chart, greek_candles=_greek_rows(), show_greek_candles=True, show_details=True,
+                        greek_candle_width_seconds=4, greek_candle_midpoint_color=(1, 2, 3, 0))
+    chart.set_candle_layer("candle", dates=[0, 100], opens=[1, 2], highs=[3, 4], lows=[0, 1], closes=[2, 3])
+    series.set_time_projection(lambda t: t * 2)
+    series.set_plot_dates([20, 40, 60])
+    assert series._greek_widths(20, 10, series.greek_candles[0]) == (16, 24)
+    assert any(rect.pmin == (16, -.18) and rect.pmax == (24, -.19)
+               for rect in series.children if isinstance(rect, dcg.DrawRect))
+    series.show = False
+    assert not series.annotation_layer.show
+    document = chart.capture_chart_state()
+    stored = document["series"][0]["data"]["greek_candles"]
+    assert stored[0]["midpoint"] == -.2 and stored[1]["midpoint"] is None
+    assert "source_id" not in stored[0] and "calculation_id" not in stored[0]
+    chart.restore_chart_state(document)
+    restored = chart.get_time_series("analytics")
+    assert restored.greek_candles == tuple(_greek_rows())
+    assert restored._greek_candle_width_seconds == 4 and restored._greek_candle_midpoint_color == (1, 2, 3, 0)
+    assert restored.show and restored.annotation_layer.show
+    assert restored._show_greek_candles
+    for bad, field in (([None], "greek_candles"), ([dict(stored[0], interval_end=7), None, None], "interval_end"),
+                       ([dict(stored[0], source_id="private"), None, None], "source_id")):
+        invalid = deepcopy(document)
+        invalid["series"][0]["data"]["greek_candles"] = bad
+        with pytest.raises(ChartPersistenceError, match=field):
+            chart.restore_chart_state(invalid)
+        assert chart.get_time_series("analytics") is restored
+    restored.restore_source_dates()
+    assert restored.plot_dates.tolist() == [10, 20, 30]
+    assert restored._greek_widths(10, 10, restored.greek_candles[0]) == (8, 12)
+
+
+def test_greek_fixture_controls_and_playback_are_isolated():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "DearCyFi_Demo"))
+    from data_widgets.quote_fixture import build_fixture, columns, request
+    from data_widgets.quotes import QuotesWorkspace
+    fixture = build_fixture(request(seed=42, scenario="Greek candle sensitivity"))
+    assert fixture == build_fixture(request(seed=42, scenario="Greek candle sensitivity"))
+    data = columns(fixture, "Delta")
+    assert data["greek_candles"][0].midpoint == data["values"][0]
+    assert data["greek_candles"][0].high < data["greek_candles"][0].low
+    assert data["greek_candles"][1].high is None and data["greek_candles"][3].midpoint is None
+    context = dcg.Context()
+    context.viewport.initialize(visible=False, width=1000, height=750)
+    with dcg.Window(context, primary=True):
+        workspace = QuotesWorkspace(context, controls_window=True)
+    workspace._open_controls()
+    workspace.controls_window.render()
+    workspace.scenario.value = "Greek candle sensitivity"
+    workspace._reload()
+    old = workspace.batch
+    pin = old.row_ids["estimate"][0]
+    workspace.pin = pin
+    limits = (workspace.plots["price"].X1.min, workspace.plots["price"].X1.max)
+    for name in ("violins", "quantiles", "greek candles"):
+        control = workspace.component_controls[name]
+        control.value = not control.value
+        workspace._component(control, None, control.value)
+    assert workspace.batch is old and workspace.pin == pin
+    assert (workspace.plots["price"].X1.min, workspace.plots["price"].X1.max) == limits
+    assert workspace.series["analytics"]._show_greek_candles
+    assert workspace.series["analytics"]._show_violins
+    assert not workspace.series["analytics"]._show_quantiles
+    assert workspace.series["difference"]._show_greek_candles is False
+    workspace._reset()
+    assert workspace.playback.boundary == 0
+    workspace._step()
+    assert workspace.playback.boundary == 1
+    assert len(workspace.batch.row_ids["option"]) == 1
+    workspace.dispose()
+
+
+def test_fixture_scenarios_provenance_and_repeated_playback():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "DearCyFi_Demo"))
+    from data_widgets.quote_fixture import SCENARIOS, build_fixture, columns, request
+    from data_widgets.quotes import QuotesWorkspace
+    for scenario in SCENARIOS:
+        first = build_fixture(request(seed=42, scenario=scenario))
+        assert first == build_fixture(request(seed=42, scenario=scenario))
+        assert len(first.row_ids["option"]) == 6
+    visual = columns(build_fixture(request(scenario="V2 visual")))
+    assert visual["bid_sizes"][0] == visual["ask_sizes"][0]
+    assert visual["bid_sizes"][1] != visual["ask_sizes"][1]
+    assert visual["bid_sizes"][3] is None and visual["bid_sizes"][4] == 0
+    assert visual["bid_sizes"][5] == visual["ask_sizes"][5] == 0
+    assert visual["reference_dates"][0] < visual["times"][0] and visual["reference_dates"][-1] > visual["times"][-1]
+    assert abs(visual["reference_dates"][4] - visual["times"][5]) < abs(visual["reference_dates"][4] - visual["times"][4])
+    assert visual["values"][0] != visual["quantiles"][0][2]
+    exact = build_fixture(request(scenario="Exact-input provenance"))
+    assert any(row.id.endswith("closer-unused") for row in exact.records)
+    async_fixture = build_fixture(request(scenario="Asynchronous receipts/revisions"))
+    assert next(row for row in async_fixture.records if row.id == async_fixture.row_ids["candle"][3]).revision == 2
+    assert any(row.id.endswith("revision:0") for row in async_fixture.records)
+    assert columns(async_fixture)["values"][3] is None
+    assert columns(build_fixture(request(profile="empty window")))["values"] == [None] * 6
+    context = dcg.Context()
+    context.viewport.initialize(visible=False, width=1000, height=750)
+    with dcg.Window(context, primary=True):
+        workspace = QuotesWorkspace(context)
+    async def playback():
+        workspace._reset()
+        workspace._play()
+        first = workspace.task
+        workspace._play()
+        workspace._play()
+        assert workspace.task is not first and workspace.playback.playing
+        workspace._play()
+        assert not workspace.playback.playing and workspace.task is None
+        await asyncio.sleep(0)
+    asyncio.run(playback())
+    workspace.dispose()
+
+
+def test_greek_annotation_navigation_does_not_reformat_or_rebuild(monkeypatch):
+    context = dcg.Context()
+    context.viewport.initialize(visible=False, width=800, height=650)
+    with dcg.Window(context, primary=True):
+        chart = DearCyFi(context, prewarm=False, width=750, height=550, collapsed_time_cursor_tag=False)
+    calls = {"format": 0, "labels": 0}
+    def format_time(value):
+        calls["format"] += 1
+        return f"{value:g}s"
+    series = _analytics(chart, greek_candles=_greek_rows(), show_greek_candles=True, show_details=True,
+                        time_formatter=format_time)
+    old_labels = series._labels
+    def labels():
+        calls["labels"] += 1
+        return old_labels()
+    monkeypatch.setattr(series, "_labels", labels)
+    layer, items = series.annotation_layer, list(series._annotations.items)
+    calls.update(format=0, labels=0)
+    def frame():
+        context.inject_mouse_pos(400, 220)
+        context.viewport.render_frame()
+    for _ in range(3):
+        frame()
+    for limits in ((8, 12), (0, 80), (18, 22)):
+        chart.X1.configure(min=limits[0], max=limits[1], no_initial_fit=True)
+        for _ in range(3):
+            frame()
+    assert calls == {"format": 0, "labels": 0}
+    assert series.annotation_layer is layer and series._annotations.items == items
+    series.configure_display(show_greek_candles=False)
+    assert not series._annotations.items or not any("Greek at" in item.text for item in series._annotations.items)
+    assert series.annotation_layer is layer
+
+
+def test_greek_analytics_hover_and_native_legend_share_lifecycle():
+    context = dcg.Context()
+    context.viewport.initialize(visible=False, width=800, height=650)
+    with dcg.Window(context, primary=True):
+        chart = DearCyFi(context, prewarm=False, width=750, height=550, collapsed_time_cursor_tag=False)
+    series = _analytics(chart, greek_candles=_greek_rows(), show_greek_candles=True, show_details=True)
+    chart.X1.configure(min=5, max=15, no_initial_fit=True)
+    chart.Y1.configure(min=18, max=22, no_initial_fit=True)
+    def frame(mouse=None):
+        if mouse is not None:
+            context.inject_mouse_pos(*mouse)
+        context.viewport.render_frame()
+        context.queue.submit(lambda: None).result(timeout=3)
+    for _ in range(5):
+        frame()
+    target = next(button for button, index in series._datum_targets.items() if index == 0)
+    pos, size = target.state.pos_to_viewport, target.state.rect_size
+    mouse = (pos[0] + size[0] / 2, pos[1] + size[1] / 2)
+    for _ in range(3):
+        frame(mouse)
+    assert series._active_tooltip is not None
+    series._legend_clicked()
+    assert not series.annotation_layer.show and series._active_tooltip is None
+    series.show = False
+    series._legend_clicked()
+    assert not series.annotation_layer.show
+    series.show = True
+    assert series.annotation_layer.show

@@ -158,6 +158,28 @@ are aligned `(Q05, Q25, Q50, Q75, Q95)` rows. The host supplies uncertainty;
 the renderer normalizes density to unit probability and uses a shared peak
 across the series. Missing profiles/quantiles stay absent.
 
+The optional `greek_candles` input is a row-aligned sequence of `None` or
+`GreekCandle(interval_start, interval_end, open=None, high=None, low=None,
+close=None, midpoint=None, underlying_open=None, underlying_high=None,
+underlying_low=None, underlying_close=None, underlying_midpoint=None,
+midpoint_basis=None, source=None, calculation=None)`. It shows host-supplied
+Greek values evaluated at underlying candle inputs, not a price candle or a
+pricing model. `show_greek_candles=False` is independent of `show_violins` and
+`show_quantiles`. The preferred estimate remains a square; the optional Greek
+midpoint is a separate filled diamond (default radius 6 px), behind the square
+when coincident. The candle wick joins Greek-at-underlying-high and
+Greek-at-underlying-low, including inverted signed put delta; the body joins
+Greek-at-open and Greek-at-close and uses a doji for equal values. Missing
+components remain absent; a missing midpoint is never inferred from Greek OHLC
+or copied from the primary estimate. Endpoint labels include units, optional
+underlying prices and the declared source interval; midpoint labels include the
+supplied basis. Candle width defaults to 0.5 of the supplied interval (or the
+analytics glyph interval for a zero-length interval); override it with
+`greek_candle_width_seconds` in native time coordinates. The independent
+`greek_candle_*` color/size settings include body/up/down, wick, midpoint,
+endpoint/annotation roles and stroke thickness. Snapshots retain these public
+inputs and display settings, but not private source/calculation IDs.
+
 Both series accept `y_axis` (`Y1` default, `Y2`, `Y3`), `show`, `no_legend`,
 `markers`, `tooltip`, `tooltip_formatter(index, source_timestamp, datum)`,
 `show_details`, `detail_zoom_threshold` (70 px/source second), and

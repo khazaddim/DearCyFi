@@ -213,9 +213,11 @@ def _capture_analytics(_chart, item_id, registration):
                  "profiles": None if item._profiles is None else [
                      None if row is None else [list(pair) for pair in row] for row in item._profiles],
                  "quantiles": None if item._quantiles is None else [
-                     None if row is None else list(row) for row in item._quantiles]},
+                     None if row is None else list(row) for row in item._quantiles],
+                 "greek_candles": None if item.greek_candles is None else [
+                     None if row is None else asdict(row) for row in item.greek_candles]},
         "display": _composite_display(item, ANALYTICS_FLAGS, ANALYTICS_COLORS, ANALYTICS_SIZES,
-                                      ("glyph_weight", "glyph_interval_seconds")),
+                                      ("glyph_weight", "glyph_interval_seconds", "greek_candle_width_seconds", "marker_shape")),
     }
 
 
@@ -413,6 +415,7 @@ def _restore_quote(stage, record):
 def _restore_analytics(stage, record):
     data = dict(record["data"])
     gap = data.pop("max_visual_gap_seconds")
+    data.setdefault("greek_candles", None)
     item = PlotAnalyticsSeries(stage.context, parent=stage, max_visual_gap_seconds=gap,
                                **data, **_item_kwargs(record["display"]))
     stage.register_time_series(record["id"], item, in_gap=record["in_gap"])

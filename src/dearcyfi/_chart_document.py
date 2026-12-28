@@ -302,7 +302,18 @@ def _composite_display(display, path, names):
         extra = ("mode", "max_hold_seconds", "glyph_weight", "glyph_interval_seconds", "quote_label_gap", "units")
     else:
         flags, colors, sizes = ANALYTICS_FLAGS, ANALYTICS_COLORS, ANALYTICS_SIZES
-        extra = ("glyph_weight", "glyph_interval_seconds")
+        extra = ("glyph_weight", "glyph_interval_seconds", "greek_candle_width_seconds", "marker_shape")
+        display = dict(display) if type(display) is dict else display
+    if names == "analytics" and type(display) is dict:
+        display.setdefault("show_greek_candles", False)
+        display.setdefault("greek_candle_width_seconds", None)
+        display.setdefault("marker_shape", "square")
+        for name, default in colors.items():
+            if name.startswith("greek_candle_"):
+                display.setdefault(name, default)
+        for name, default in sizes.items():
+            if name.startswith("greek_candle_"):
+                display.setdefault(name, default)
     _item_display(display, path, *flags, *colors, *sizes, *extra)
     _flags(display, path, flags)
     for name in colors:
@@ -311,6 +322,12 @@ def _composite_display(display, path, names):
         _number(display[name], f"{path}.{name}", positive=True)
     if display["glyph_interval_seconds"] is not None:
         _number(display["glyph_interval_seconds"], f"{path}.glyph_interval_seconds", positive=True)
+    if names == "analytics":
+        _choice(display["marker_shape"], f"{path}.marker_shape", ("square", "circle"))
+        if display["greek_candle_width_seconds"] is not None:
+            _number(display["greek_candle_width_seconds"], f"{path}.greek_candle_width_seconds", positive=True)
+        if display["greek_candle_width_fraction"] > 1:
+            _fail(f"{path}.greek_candle_width_fraction", "must not exceed 1")
     if names == "quote":
         _text(display["units"], f"{path}.units")
         _number(display["quote_label_gap"], f"{path}.quote_label_gap", minimum=0)
@@ -351,12 +368,16 @@ def _quote(record, path):
 
 
 def _analytics(record, path):
-    from ._quote_common import AnalyticsConvention, AnalyticsTrace
-    from .analytics_series import _profiles, _quantiles
-    data = _object(record["data"], f"{path}.data", "dates", "values", "convention", "trace",
+    from ._quote_common import AnalyticsConvention, AnalyticsTrace, GreekCandle
+    from .analytics_series import _greek_candles, _profiles, _quantiles
+    raw_data = record["data"]
+    data = dict(raw_data) if type(raw_data) is dict else raw_data
+    if type(data) is dict:
+        data.setdefault("greek_candles", None)
+    data = _object(data, f"{path}.data", "dates", "values", "convention", "trace",
                    "break_before", "max_visual_gap_seconds", "statuses", "reference_dates",
                    "reference_values", "reference_convention", "reference_trace", "pair_eligible",
-                   "profiles", "quantiles")
+                   "profiles", "quantiles", "greek_candles")
     dates = _column(data["dates"], f"{path}.data.dates", missing=True)
     for i, value in enumerate(dates):
         if value is not None and not 0 <= value <= MAX_SOURCE_TIMESTAMP:
@@ -386,6 +407,24 @@ def _analytics(record, path):
     try:
         profiles = _profiles(data["profiles"], len(dates))
         _quantiles(data["quantiles"], len(dates), profiles)
+        if data["greek_candles"] is not None:
+            for i, row in enumerate(_array(data["greek_candles"], f"{path}.data.greek_candles", len(dates))):
+                if row is None:
+                    continue
+                field = f"{path}.data.greek_candles[{i}]"
+                _object(row, field, *GreekCandle.__dataclass_fields__)
+                for name in ("interval_start", "interval_end"):
+                    _number(row[name], f"{field}.{name}")
+                for name in ("open", "high", "low", "close", "midpoint", "underlying_open", "underlying_high",
+                             "underlying_low", "underlying_close", "underlying_midpoint"):
+                    if row[name] is not None:
+                        _number(row[name], f"{field}.{name}")
+                for name in ("midpoint_basis", "source", "calculation"):
+                    if row[name] is not None:
+                        _text(row[name], f"{field}.{name}")
+                if row["interval_end"] < row["interval_start"]:
+                    _fail(f"{field}.interval_end", "must not precede interval_start")
+        _greek_candles(data["greek_candles"], len(dates))
     except ValueError as exc:
         _fail(f"{path}.data", str(exc))
     _composite_display(record["display"], f"{path}.display", "analytics")

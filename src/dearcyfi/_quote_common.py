@@ -130,6 +130,53 @@ class AnalyticsTrace:
                 raise ValueError(f"trace.{name} must be a string or None")
 
 
+@dataclass(frozen=True)
+class GreekCandle:
+    """Host-supplied Greek values evaluated at underlying candle inputs, not a price candle."""
+
+    interval_start: float
+    interval_end: float
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    close: float | None = None
+    midpoint: float | None = None
+    underlying_open: float | None = None
+    underlying_high: float | None = None
+    underlying_low: float | None = None
+    underlying_close: float | None = None
+    underlying_midpoint: float | None = None
+    midpoint_basis: str | None = None
+    source: str | None = None
+    calculation: str | None = None
+
+    def __post_init__(self):
+        for name in ("interval_start", "interval_end"):
+            value = getattr(self, name)
+            if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.number)) or not math.isfinite(value):
+                raise ValueError(f"greek candle {name} must be finite")
+            object.__setattr__(self, name, float(value))
+        if self.interval_end < self.interval_start:
+            raise ValueError("greek candle interval_end must not precede interval_start")
+        for name in ("open", "high", "low", "close", "midpoint", "underlying_open",
+                     "underlying_high", "underlying_low", "underlying_close", "underlying_midpoint"):
+            value = getattr(self, name)
+            if value is not None:
+                if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.number)):
+                    raise ValueError(f"greek candle {name} must be numeric or missing")
+                if math.isnan(value):
+                    value = None
+                elif not math.isfinite(value):
+                    raise ValueError(f"greek candle {name} must be finite or missing")
+                else:
+                    value = float(value)
+                object.__setattr__(self, name, value)
+        for name in ("midpoint_basis", "source", "calculation"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"greek candle {name} must be a string or None")
+
+
 def descriptor(value, cls, name):
     if isinstance(value, cls):
         return value
