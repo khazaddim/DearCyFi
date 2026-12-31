@@ -123,6 +123,38 @@ data-revision identity, change notification and exact anchor resolution. If its
 publication lifecycle cannot be observed, do not promise safe long-lived bindings
 or silently cache anchors. No polling or hashing full series arrays per frame.
 
+### Prerequisite verification (2026-12-31)
+
+Task 1.2 was verified in this checkout's `.venv-dcg`: Windows x64, CPython
+3.14, `dearcygui 0.1.8+multicontroller.2` (the matching `cp314` wheel).
+`dcg.DrawPlotLink` is importable. A headless native framebuffer probe verified
+explicit `p1_axes`/`p2_axes`, independent Y2 and Y3 pixel movement with Y1
+unchanged, stable data endpoints, and fit exclusion for a non-fitting
+`DrawInPlot` owner with extreme link endpoints. Native source `show` and
+`enabled` both suppressed its drawn hit-region handler; a plot mouse-click
+handler reading `source.legend_state.hovered` toggled `enabled` as in
+`CompositeSeries`. The probe explicitly gated the separate link's `show` on
+source `show`/`enabled` and axis `enabled`: a standalone native `DrawPlotLink`
+does not infer source visibility itself. No upstream blocker was found for
+these checks; `DrawInPlot` legend gating is explicit rather than automatic.
+The separate `.venv` still has Python 3.11 / `0.1.7` for older-runtime work.
+
+Task 1.3 mutation map (paths relative to `src/dearcyfi/`):
+
+| Path | Data publication / invalidation boundary | Projection-only boundary |
+| --- | --- | --- |
+| `core.py`: `register_time_series`, `unregister_time_series`, `set_data`, `set_candle_layer`, `remove_candle_layer` | Registration replacement/removal invalidates that registration; primary `set_data` and supplemental `set_candle_layer` replace rows even at equal length/times. An existing supplemental layer calls `candle.update_all` **before** re-registering; future invalidation must precede that call. | `register_time_series(replace=True)` restores collapse before replacement; restoration itself is not a source publication. |
+| `core.py`: `append_sample`, `update_last_sample`, `append_candle`, `update_last_candle`, `_publish_stream_mutation` | Mutation adapters publish prepared rows transactionally; latest updates change values, append changes row count. The core currently gives primary candles an explicit adapter and infers one for scalar econometric series, not `CompositeSeries`. Supplemental layers currently have no streaming adapter supplied by `set_candle_layer`; their replacement API is supported, not implicit streaming. | A selected collapse-source gap append can project follower dates; follower `set_plot_dates`/`set_plot_dates_incremental` and rollback must not invalidate unaffected source identities. |
+| `DCG_Candle_Utils.py`: `PlotCandleStick.update_all`, `update`, `dates`, `source_dates`, `opens/highs/lows/closes/volumes`, `time_counts` setters | `update_all` defaults source dates to dates; `update` and public setters can mutate then fail validation, so invalidation cannot assume atomic rollback. In-place mutation of borrowed arrays is outside the publication contract. | The chart candle adapter calls `update(dates=..., refresh_formatter=False, refresh_volume_weight=False)` for `set_plot_dates`/incremental projection; `restore_source_dates` calls the same path. Direct `dates` changes alone are plotted coordinates; source replacement must be observed separately. |
+| `quote_series.py`, `analytics_series.py`: `update_all`; `econometric_series.py`: `update_all` | Bulk replacement validates first, then applies data and renders; a later render failure can still leave changed data. Analytics also replaces its inline reference/profile/quantile/Greek data here; `set_reference_source` is visibility wiring, not a source publication. Public arrays are copies. | `set_plot_dates`/`restore_source_dates` change projected coordinates only; composite `set_time_projection` and `_reproject_after_update` preserve source identity. |
+| `core.py`: `_collapse_registered_series`, `restore_time_chart`; `_chart_state.py`: `_prepare`, `_publish`, `restore_validated_chart` | Snapshot restore replaces managed objects/registrations and invalidates datum targets. Future meta-series cleanup must be included in managed ownership. Failed publication can roll back, but failed mutation followed by partial state changes must not leave stale IDs usable. | Collapse/real-time restore and snapshot **staging** project dates without a source publication; snapshot **publication** replaces rows and must revalidate opted-in bindings. |
+
+The native and mutation prerequisite checks ran 109 focused regressions plus
+29 scalar/axis checks and the rendered probe. The broader run found an unrelated date-context label
+expectation: `test_collapsed_axis_labels_keep_follower_dates_without_exterior_markers[True]`
+expects `--01-01` while the current pure-Python ISO formatter emits `01-01`.
+It was reproduced independently; it is not changed in this prerequisite work.
+
 ### 3. Render-aware anchor contract
 
 Built-in renderers or their registration adapters expose a focused resolver;

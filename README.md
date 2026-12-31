@@ -132,9 +132,13 @@ chart.Y3.label = "Weekly Liquidity"
 chart.Y3.fit()
 ```
 
-The optional label-overlap and date-context diagnostics reserve `Y2` as a
-hidden fixed scale while enabled. Use `Y1` or `Y3` for application data when
-those diagnostics are active.
+Y2 and Y3 should remain available for application data such as econometrics and
+Greeks, even when label-overlap or date-context diagnostics are enabled. The
+[diagnostic-axis proposal](openspec/changes/refactor-chart-diagnostic-overlays/proposal.md)
+moves these X-axis flags onto Y1 without changing its price scale or fitting;
+they stay anchored to the visible bottom of the plot while Y1 pans or zooms.
+Until that proposal is implemented, the current runtime still reserves Y2 as a
+hidden fixed scale while those diagnostics are active.
 
 ## Quote and Analytics Series
 
