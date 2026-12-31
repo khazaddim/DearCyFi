@@ -1,27 +1,54 @@
 ## ADDED Requirements
 
-### Requirement: Chart-Owned Host-Defined Association Groups
+### Requirement: Chart-Owned Host-Defined Association Meta-Series
 
-DearCyFi SHALL provide an optional chart-owned drawing overlay for host-defined
-groups with stable IDs, named `(series_id, record_id, anchor_role)` members and
-optional declared edges. It SHALL support one active group, records in multiple
-groups/roles and idempotent clear. Missing edges SHALL mean highlight-only.
-Association SHALL mean selected together, not simultaneous or causal.
+DearCyFi SHALL register data-bearing association meta-series for host-defined
+lists of dictionaries. Each SHALL have a stable ID, label, style and visibility.
+Groups SHALL have stable IDs, named `(series_id, record_id, anchor_role)` members
+and optional declared edges. Many groups SHALL display together; optional
+inspection SHALL emphasize at most one without gating others. Missing edges
+SHALL mean highlight-only; association SHALL mean selected together, not
+simultaneous or causal.
 
 #### Scenario: Activate a heterogeneous group
 - **WHEN** the host activates a group containing exact option/underlying quotes, candle revisions and an analytic output
-- **THEN** only its declared members are highlighted and only its declared edges connect them
+- **THEN** its declared members are emphasized and only its declared edges connect them, without hiding other published groups
 - **AND** the full surrounding dataset, original coordinates and independently scaled values remain unchanged.
 
 #### Scenario: Select a highlight-only or empty group
 - **WHEN** the host supplies no edges or activates an empty group
 - **THEN** no connections are fabricated and an empty group draws nothing
-- **AND** clearing active selection is idempotent and preserves group definitions and record bindings.
+- **AND** clearing inspection emphasis is idempotent and preserves group definitions, record bindings and visibility.
 
 #### Scenario: Preserve host responsibility and chart ownership
 - **WHEN** a host supplies associations or clears the active group
 - **THEN** matching, valuation and input-versus-comparison meaning remain host responsibilities
-- **AND** the overlay creates no data-series registration or drawing-history entry and does not change data or navigation.
+- **AND** the meta-series has its own chart registration but creates no drawing-history entry and does not change source data or navigation.
+
+### Requirement: Whole Meta-Series Visibility and Own Data
+
+Each meta-series SHALL have one public legend entry and `show` state controlling
+all its groups, edges, highlights and own markers, without hiding sources or
+changing data, matching or navigation. A group MAY carry host-supplied
+`valuation_time`, marker axis/value, and named numeric data/units. Missing
+values SHALL stay missing; invalid numbers/units/axes SHALL fail atomically.
+The renderer SHALL NOT infer valuation or label the marker as known broker
+valuation.
+
+#### Scenario: Hide and show a meta-series with many groups
+- **WHEN** a meta-series containing multiple groups is hidden through its legend or `show` and then shown again
+- **THEN** all of its associations and own markers disappear and return together
+- **AND** source series, selection data, identities and chart navigation remain unchanged.
+
+#### Scenario: Carry independent valuation and numerical data
+- **WHEN** a host publishes groups with distinct valuation-time markers and named values/units, including one missing value
+- **THEN** each group retains its own supplied time/data and the missing value is not converted to zero
+- **AND** the chart neither infers the broker's valuation time nor moves source observations to the marker.
+
+#### Scenario: Keep meta-series independent
+- **WHEN** a chart has multiple meta-series and the host hides one
+- **THEN** only that meta-series and its own markers disappear
+- **AND** the other meta-series and the source series retain their own visibility and data.
 
 ### Requirement: Exact Published Record Bindings
 
@@ -66,9 +93,14 @@ members/edges SHALL remain resolvable with stale-member diagnostics.
 - **AND** the stale condition is reported without guessing continuity.
 
 #### Scenario: Invalidate one member without clearing unrelated links
-- **WHEN** one registration is removed or replaced in an active group
+- **WHEN** one registration is removed or replaced in a participating group
 - **THEN** its highlights and incident edges disappear while independently resolvable members and edges remain
 - **AND** reusing the series ID alone does not restore the old binding.
+
+#### Scenario: Restore public bindings without guessing identity
+- **WHEN** a snapshot restores public bindings explicitly saved with a meta-series and the referenced source data/order matches
+- **THEN** the meta-series definitions and visibility are restored and those bindings are revalidated atomically
+- **AND** absent or incompatible bindings remain explicitly unresolved until the host rebinds; no timestamp or value equality substitutes.
 
 #### Scenario: Handle failure after a mutation began
 - **WHEN** a public mutation or chart restore fails after altering a participating renderer's data
@@ -82,12 +114,12 @@ members/edges SHALL remain resolvable with stale-member diagnostics.
 
 ### Requirement: Render-Aware Built-In and Extensible Anchors
 
-Renderers/adapters SHALL supply exact coordinates, axes, highlight geometry and
-renderability, without duplicated formulas or private-child scraping. Built-in
-quote, candle and analytics roles SHALL retain original Y values/units and never
-substitute missing values or roles. Other registered series SHALL be able to
-opt in through an exact anchor/publication resolver with unsupported-role and
-lifecycle diagnostics.
+Renderers SHALL provide exact coordinates, axes, highlights and availability
+without scraping children. Built-ins SHALL retain Y/units without substitution.
+Other series MAY opt into an exact resolver with diagnostics. Analytics roles
+SHALL include estimate, host-declared actual, reference, Q05/Q25/Q50/Q75/Q95,
+Greek candle open/high/low/close/midpoint and outline anchored at close.
+Reference SHALL NOT imply actual.
 
 #### Scenario: Resolve quote and candle roles on different axes
 - **WHEN** a group names an eligible quote midpoint on Y1 and a supplemental candle close on Y2
@@ -104,6 +136,16 @@ lifecycle diagnostics.
 - **THEN** the estimate and midpoint remain separate roles and the glyph edge anchors at its supplied Greek close
 - **AND** missing close or midpoint is reported for that role without substituting the estimate, another endpoint or a quantile median.
 
+#### Scenario: Resolve analytics values without prescribing links
+- **WHEN** a host explicitly requests actual, estimate, reference, quantile or Greek candle endpoint roles
+- **THEN** each resolves only its own supplied value and coordinate; reference uses its own time, quantiles use the row time, and Greek endpoints keep their literal roles
+- **AND** missing components stay absent, Q50 is distinct from estimate and Greek midpoint, and no link is generated from mere availability.
+
+#### Scenario: Keep existing analytics pair links optional
+- **WHEN** a host disables the existing same-metric estimate/reference pair link and publishes meta-series edges
+- **THEN** only the explicitly declared meta-series edges appear and the analytics values remain available as anchors
+- **AND** no pair link is required, recreated automatically or inferred to be a cross-series calculation dependency.
+
 #### Scenario: Opt in another registered series
 - **WHEN** a scalar econometric series supplies a supported exact resolver and publication lifecycle
 - **THEN** its named record can participate without provider-specific IDs in renderer arrays
@@ -111,11 +153,12 @@ lifecycle diagnostics.
 
 ### Requirement: Current Plot Coordinates and Native Cross-Axis Projection
 
-Each active edge SHALL use one native `dcg.DrawPlotLink` with independent endpoint
-axes and current data-space plotted coordinates; highlights SHALL be axis-bound.
-Transform-only navigation SHALL require no Python connector repositioning,
-pixel conversion or rebuilding, with first-frame attachment. Discrete anchor or
-axis-assignment changes SHALL refresh endpoints from final renderer state.
+Visible edges SHALL use native `dcg.DrawPlotLink` with independent endpoint
+axes and current data-space coordinates; highlights SHALL be axis-bound.
+Transform-only navigation SHALL require no Python repositioning, pixel conversion
+or rebuilding, with first-frame attachment. Discrete changes SHALL refresh from
+final renderer state. Own markers SHALL retain source times and use the chart's
+existing collapse map without a second collapse or source movement.
 
 #### Scenario: Independently stretch secondary axes
 - **WHEN** the user pans or zooms Y2 and then Y3 independently in a chart with links among Y1, Y2 and Y3
@@ -131,17 +174,20 @@ axis-assignment changes SHALL refresh endpoints from final renderer state.
 - **WHEN** a collapse-enabled chart projects and then restores a fixture containing a real time gap
 - **THEN** association anchors use the owning series' final plotted X coordinates and original source times remain unchanged
 - **AND** coincident projected X values keep distinct record IDs without a second overlay collapse operation, resampling, Y normalization or glyph shifts for separation.
+- **AND** a meta-series valuation marker at a member's source time projects to that same plotted X.
 
 #### Scenario: Reassign an axis or roll back projection
 - **WHEN** a participating renderer changes Y-axis assignment or a multi-series projection rolls back
 - **THEN** the overlay refreshes from the final renderer coordinates/axes before drawing
 - **AND** no prepared/intermediate anchors or mixed coordinate systems remain attached.
 
-### Requirement: Partial Availability and Passive Drawing
+### Requirement: Partial Availability and Passive Relationship Drawing
 
 Hidden or unrenderable members SHALL suppress only their highlights and incident
-edges, with per-member reasons and no source revealing. The passive overlay
-SHALL contribute no fit, hits, gesture interception, legend or navigation.
+edges, with per-member reasons and no source revealing. Relationship edges
+SHALL contribute no fit, hits, gesture interception or navigation; own
+meta-series markers MAY explicitly opt into fit and inspection without stealing
+normal datum or drawing-tool gestures.
 Offscreen clipping SHALL NOT imply missing records. First-demo edges SHALL be
 plain undirected lines without warning crosses.
 
@@ -157,7 +203,7 @@ plain undirected lines without warning crosses.
 
 #### Scenario: Fit and click through active decorations
 - **WHEN** a user fits the chart and clicks a datum or uses an existing drawing tool with a group active
-- **THEN** fit bounds and normal datum/tool gesture ownership are unchanged from the overlay-inactive chart
+- **THEN** relationship edges leave fit bounds and normal datum/tool gesture ownership unchanged from the overlay-inactive chart
 - **AND** selection neither pans the chart nor modifies series registrations or drawing history.
 
 #### Scenario: Preserve render-only work
@@ -165,13 +211,14 @@ plain undirected lines without warning crosses.
 - **THEN** it performs no provider queries, matching, valuation, full-membership scans or full-record-store copies
 - **AND** offscreen clipping retains exact data-space endpoints without nearest-visible substitution.
 
-### Requirement: Optional Native Capability and Transient Persistence Boundary
+### Requirement: Optional Native Capability and Transient Inspection
 
 Ordinary charts SHALL remain usable without `DrawPlotLink`; opt-in activation
 SHALL report missing capability without fallback or partial activation.
-Associations and drawings SHALL remain runtime-only without snapshot-schema
-changes. Successful snapshot restoration SHALL invalidate bindings and clear
-active drawings before replacement rows can be addressed.
+Meta-series definitions and own data SHALL be persistable; active inspection,
+callbacks and private drawings SHALL remain runtime-only. Successful snapshot
+restoration SHALL revalidate or invalidate bindings before replacement rows can
+be addressed.
 
 #### Scenario: Use an older DearCyGui runtime
 - **WHEN** an ordinary chart runs on a build without `DrawPlotLink`
@@ -180,5 +227,5 @@ active drawings before replacement rows can be addressed.
 
 #### Scenario: Save and restore an associated chart
 - **WHEN** an active associated chart is saved and its data snapshot restored
-- **THEN** no association IDs, bindings, selection or private overlay drawings enter the chart document or edit history
-- **AND** restored rows require explicit new bindings before associations can be activated.
+- **THEN** meta-series data and visibility persist, but active inspection and private overlay drawings do not enter the chart document or edit history
+- **AND** restored rows require validated persisted public bindings or explicit new bindings before association anchors can resolve.

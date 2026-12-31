@@ -1,4 +1,4 @@
-# Change: Add a chart-owned record association overlay
+# Change: Add chart-owned record association meta-series
 
 ## Why
 
@@ -7,29 +7,51 @@ outputs were selected together, even when they have different sampling rates,
 original timestamps and Y scales. Moving observations to a common timestamp
 obscures those differences and does not establish the broker's valuation time.
 Existing demo-owned rings are not a reusable exact-record association contract.
+Researchers also need to retain many associations together, attach their own
+timing or numerical data, and hide/show that collection without hiding its
+underlying sources.
 
 ## What Changes
 
-- Add an optional chart-owned drawing overlay for host-defined association groups.
-  Members reference `(series_id, record_id, anchor_role)` under a published dataset
-  identity/generation. Explicit edges name members; omitted edges mean highlight
-  only. Membership means "selected together," not simultaneous or causal.
+- Add optional chart-registered association meta-series for host-defined lists of
+  dictionaries. Each meta-series has a stable ID, label, style and visibility;
+  each association has a stable ID, named `(series_id, record_id, anchor_role)`
+  members and optional declared edges. Many associations can be displayed
+  together. Omitted edges mean highlight only; membership means "selected
+  together," not simultaneous or causal.
+- Let an association carry its own optional valuation-time marker and numerical
+  data, with explicit meaning and units where applicable. The host supplies these
+  values; the chart does not infer valuation, matching or a common timestamp.
+  The meta-series can show/hide all its associations at once through its own
+  legend entry or `show` state, independently of its source series.
 - Bind record IDs to exact registered-series rows, with invalidation/rebinding
   across replacement, reorder, direct public series updates and chart restoration.
   Do not infer identity from array length, timestamp, value or pixel proximity.
 - Resolve quote bid/ask/eligible midpoint, primary and supplemental candle close
-  and outline, analytics estimate, Greek candle glyph and separately supplied
-  Greek-at-midpoint marker from the owning renderer. Offer an opt-in resolver
-  contract for other registered series.
+  and outline, and analytics anchors: estimate, host-declared actual, reference,
+  Q05/Q25/Q50/Q75/Q95, and Greek candle open/high/low/close/midpoint. The
+  renderer supplies exact coordinates; the host decides whether and how to link
+  any of them. Offer an opt-in resolver for other registered series.
 - Draw one native `dcg.DrawPlotLink` per active declared edge, using separate
   endpoint axis pairs and current plotted X coordinates. Highlights use ordinary
-  axis-bound drawings. The overlay affects neither fit, hit-testing nor legends.
+  axis-bound drawings. Relationship edges do not affect fit or intercept hits;
+  explicit meta-series markers may opt into fit and inspection.
 - Report unavailable, hidden and stale members without revealing sources, moving
   glyphs, substituting nearby records or suppressing unrelated edges.
+- Create and review a standalone visual mockup before implementing the
+  meta-series renderer. Use offline synthetic data and overview/close-up states
+  to settle styling, whole-series visibility and own valuation markers without
+  making the mockup a runtime or provider dependency.
 - Add a portable, opt-in desktop demo view with one plot: option premium on Y1,
   SPY price on Y2 and a selected Greek or IV on Y3. It shows one active group,
-  full surrounding data, exact-ID selection, ambiguous-membership choices and
+  as an optional inspection emphasis, without hiding other groups in the
+  meta-series; full surrounding data, exact-ID selection, ambiguous choices and
   quote/candle, revision, refresh-repeat and missing-early examples.
+- Add a snapshot kind for meta-series data and visibility, including canonical
+  own markers/numbers and public record references. Preserve exact public
+  bindings when supplied for persistence; otherwise retain definitions and
+  require explicit rebind. Active inspection, callbacks and private host stores
+  remain transient. Ordinary chart series keep their existing snapshot policy.
 - Gate overlay activation on `DrawPlotLink`; ordinary charts and datum clicks
   remain usable on older DearCyGui builds. Verify the handoff wheel/runtime only
   during approved implementation, without globally raising the base dependency.
@@ -39,22 +61,25 @@ Existing demo-owned rings are not a reusable exact-record association contract.
 This is a proposal, not implementation approval. No dependency installation,
 source changes, database access or demo gitlink update is part of authoring it.
 
-The overlay is not a data series, graph-layout engine, matching engine or pricing
-engine. It accepts associations already selected by the host. No cross-plot
-connectors, time-alignment modes, resampling, Y normalization, broker SDKs,
-mandatory private captures, notebook-launch integration, chart snapshot schema
-changes or persisted association selection are included. First-demo edges are
-plain, undirected lines without warning crosses.
+The overlay is a data-bearing meta-series, not a source series, graph-layout
+engine, matching engine or pricing engine. It accepts associations already
+selected by the host. No cross-plot connectors, time-alignment modes, resampling,
+Y normalization, broker SDKs, mandatory private captures, notebook-launch
+integration or persisted active-inspection selection are included. First-demo
+edges are plain, undirected lines without warning crosses.
 
 ## Relationship to Existing Work
 
 - `add-quote-analytics-series` supplies the quote/analytics renderers, supplemental
-  candle layers and desktop workspace. Its pending proposal is revised alongside
-  this change: replace Native/Matched views with preservation of original times
-  and honest timing metadata, and schedule removal of the existing selector and
-  artificial 12-second remapping. Host-supplied comparison profiles, declared
+  candle layers and desktop workspace. It has removed the Native/Matched
+  selector and artificial 12-second remapping in favor of original times and
+  honest timing metadata. Host-supplied comparison profiles, declared
   result differences and the elapsed-time-only workspace policy remain intact.
-  Associations do not redefine their matching or calculation rules.
+  Associations do not redefine their matching or calculation rules. Existing
+  same-metric estimate/reference pair links are optional presentation, not a
+  dependency or an automatic source of meta-series edges. Hosts may disable
+  them when using explicit cross-series associations; no migration or
+  automatic link generation is required.
 - `add-notebook-chart-launch-demo` explicitly deferred generic core links. Notebook
   integration remains deferred in this change, not prohibited: the notebook-launched
   viewer is an intended later consumer of the same chart-owned association APIs.
@@ -73,14 +98,19 @@ plain, undirected lines without warning crosses.
 
 - New capability: `record-association-overlay`.
 - Added requirements: `demo-data-source-widgets` for the optional association view.
+- Added/modified requirements: `chart-persistence` for the explicit meta-series
+  kind and its opt-in visibility exception; ordinary series behavior is unchanged.
 - Intended package changes after approval: `src/dearcyfi/core.py`, a focused
   association module, package exports, and small lifecycle/anchor hooks in
   `quote_series.py`, `analytics_series.py`, `_quote_common.py`,
-  `DCG_Candle_Utils.py` and the opt-in scalar resolver path.
+  `DCG_Candle_Utils.py`, the opt-in scalar resolver path and snapshot codec/state.
 - Intended demo changes: desktop fixture/view/inspector and README in the separate
   `examples/DearCyFi_Demo` repository; implementation includes its tested revision
   and the parent gitlink. Existing notebook-launch code is not a target.
-- No breaking default chart or snapshot behavior. New overlay APIs are opt-in;
+- Ordinary charts and existing snapshot kinds keep their default behavior.
+  Older readers reject the new kind explicitly; meta-series visibility is a
+  deliberate opt-in exception to ordinary series visibility on reopen.
+  New overlay APIs are opt-in;
   the decided Native/Matched control removal is an explicit desktop-demo change
   tracked in the amended quote/analytics proposal.
 - Validate both pending proposals with strict, non-interactive OpenSpec validation.
@@ -90,6 +120,11 @@ plain, undirected lines without warning crosses.
 ## Sources and Authority
 
 Source: [record association handoff](../../../dearcyfi-record-association-overlay-handoff.md).
+Its original drawing-only/transient scope is superseded here for data-bearing
+meta-series, whole-series visibility and snapshot persistence.
+Visual workflow precedent: [quote / analytics mockup V2](../../../quote_analytics_mockup_v2.py).
+The sibling Macro_Ideas Howell review-app mockups are another workflow reference,
+not a dependency or a pattern for data loading.
 Native API example: `C:\Chris\DearCyGui-upstream\plot_link_demo.py`, reviewed as
 reference material only. It demonstrates endpoint-specific axes and native
 projection; it is not evidence that the DearCyFi environment has the new build.

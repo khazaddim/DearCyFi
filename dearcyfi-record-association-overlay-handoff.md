@@ -3,6 +3,10 @@
 **Destination:** DearCyFi `DCG-Mod`. Suggested OpenSpec change ID:
 `add-record-association-overlay`. This is a design handoff, not an approved
 proposal or an implementation. It is separate from the notebook-launch demo.
+The current OpenSpec proposal supersedes the original drawing-only/transient
+scope below: associations are data-bearing meta-series with whole-series
+visibility and snapshot persistence. The original exact-ID, timing and native
+projection guidance remains relevant.
 
 ## Why
 
@@ -21,12 +25,14 @@ so keep this as a separate change.
 
 ## Proposed scope
 
-Add an optional, **chart-owned drawing overlay**, not another data series. It
-accepts a list of host-defined groups. Each group has an ID, named members that
+Add an optional, **chart-owned data-bearing meta-series**. It accepts a list
+of host-defined group dictionaries. Each group has an ID, named members that
 reference `(series_id, record_id, anchor_role)`, and optional edges that name
 those members. An absent edge list means highlight only, not connect every
 member. Any supported registered series can participate, and one record can be
-in several groups. Example:
+in several groups. Groups can carry their own host-supplied valuation-time
+markers and named numeric data/units. A meta-series owns one legend entry that
+hides/shows all its groups together, independently of sources. Example:
 
 ```yaml
 groups:
@@ -39,9 +45,9 @@ groups:
     edges: [[option, bar], [spot, bar], [bar, delta]]
 ```
 
-Use a single active group for the first demo: show the full dataset, then ring
-the active group's markers, outline its candle, and draw only its declared
-edges. Let the host activate and clear a group by ID. A click uses the existing
+Display all published groups by default and optionally emphasize a single active
+inspection group: ring its markers, outline its candle, and draw only each
+group's declared edges. Let the host activate and clear inspection by ID. A click uses the existing
 `on_datum_click` contract. If a record belongs to several groups, let the demo
 offer a choice instead of guessing. The demo should also allow direct selection
 by group ID for records that overlap on screen.
@@ -49,8 +55,10 @@ by group ID for records that overlap on screen.
 Default the demo to **one plot with three independent Y axes**: option premium
 on Y1, SPY price on Y2, and one selected Greek or IV on Y3. Do not change the
 default layout of all DearCyFi charts. No cross-plot lines, time alignment
-modes, automatic matching, graph layout, or change to the chart snapshot
-format is needed. Keep the selection transient.
+modes, automatic matching, or graph layout is needed. Persist meta-series
+data and whole-series visibility through an explicit snapshot kind; keep
+active inspection transient and retain public bindings only when explicitly
+permitted. Ordinary series keep their existing snapshot policy.
 
 ## Exact anchors and lifecycle
 
@@ -63,7 +71,10 @@ format is needed. Keep the selection transient.
 - Get coordinates and axis assignments from what the series actually renders.
   Initial anchor roles: quote bid/ask/eligible midpoint; original and
   supplemental candle close, with a candle outline; analytics estimate,
-  Greek candle glyph, and separately supplied Greek-at-midpoint marker.
+  host-declared actual, reference, Q05/Q25/Q50/Q75/Q95, Greek candle
+  open/high/low/close, glyph outline, and separately supplied Greek-at-midpoint
+  marker. Do not infer that reference means actual or automatically link these
+  roles; the host decides if and how to use them.
   A small opt-in anchor resolver can support other registered series without
   putting broker IDs into series data or teaching the overlay about providers.
 - Use the current plotted X from the series after time collapse or restore.
@@ -80,7 +91,8 @@ format is needed. Keep the selection transient.
 `dcg.DrawPlotLink` is now implemented in the custom DearCyGui
 `0.1.8+multicontroller.2` build. Its endpoints have separate axis pairs and are
 projected in the native render pass. Use one link per active edge and ordinary
-axis-bound drawings for highlights. Don't affect autofit or hit-testing. Panning,
+axis-bound drawings for highlights. Relationship edges don't affect autofit or
+hit-testing; own meta-series markers may explicitly opt into fit/inspection. Panning,
 zooming, resizing, and independently dragging an axis change its **transform**;
 they do not require a Python callback to reposition connectors. For the first
 demo use plain, undirected lines without warning crosses. Gate the opt-in

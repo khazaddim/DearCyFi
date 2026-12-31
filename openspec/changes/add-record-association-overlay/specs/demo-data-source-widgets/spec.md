@@ -10,7 +10,7 @@ notebook defaults, and explain missing capability without blocking other charts.
 
 #### Scenario: Open the association view offline
 - **WHEN** the user opens the view on a compatible native build without external data, private captures, providers, credentials or a pricing model
-- **THEN** actual quote, candle and analytics series show surrounding observations with one selected group on three independently scaled Y axes
+- **THEN** actual quote, candle and analytics series show surrounding observations and a visible meta-series containing multiple groups on three independently scaled Y axes
 - **AND** no Native/Matched remapping, Y normalization or default-layout change is introduced elsewhere.
 
 #### Scenario: Open the demo on an older build
@@ -20,12 +20,12 @@ notebook defaults, and explain missing capability without blocking other charts.
 
 ### Requirement: Exact Group Selection and Ambiguous Membership
 
-The view SHALL show one active group, direct group-ID selection and Clear, using
-`on_datum_click` with current bindings. Multiple membership SHALL offer a choice,
-not guess; coincident records SHALL remain exact-ID selectable without offsets.
-The inspector SHALL expose member identity, roles, timing, revisions, status and
-host-declared meaning. Links SHALL mean selected together, not simultaneity,
-broker valuation evidence or finality.
+The view SHALL display all groups in a visible meta-series, with optional
+single-group inspection, direct group-ID selection and Clear using
+`on_datum_click` and current bindings. Multiple membership SHALL offer a choice;
+coincident records SHALL be exact-ID selectable without offsets. The inspector
+SHALL expose identity, roles, timing, revisions, status and host meaning.
+Links SHALL mean selected together, not simultaneity, broker valuation or finality.
 
 #### Scenario: Click a member of two groups
 - **WHEN** the clicked exact record belongs to both a quote/candle and a revision group
@@ -34,22 +34,33 @@ broker valuation evidence or finality.
 
 #### Scenario: Select coincident revision records and clear
 - **WHEN** early and late candle records share a rendered point or the user clears the active group
-- **THEN** each revision remains inspectable by its exact ID and Clear removes only association decorations
+- **THEN** each revision remains inspectable by its exact ID and Clear removes only inspection emphasis, not published associations
 - **AND** neither coincidence nor Clear moves glyphs, drops records or hides unrelated observations.
+
+#### Scenario: Hide all associations without hiding their sources
+- **WHEN** a visible meta-series contains several groups and the user hides it via its legend
+- **THEN** all its edges, highlights and own markers disappear together while surrounding quote/candle/analytics sources remain visible
+- **AND** showing it again restores all its published groups without changing their exact identities or data.
 
 ### Requirement: Synthetic Asynchronous and Revision Association Cases
 
-The fixture SHALL supply preselected quote/candle and revision groups, nearby
-unused records, same-interval early/late revisions, changed-then-repeat records,
-missing early records and Greek glyph/midpoint members. Quote receipts and candle
-interval coordinates SHALL remain distinct. Close/payload changes, IDs and new
-receipts SHALL NOT be conflated; study rules SHALL remain host examples, not
-automatic matching or broker valuation evidence.
+The fixture SHALL supply quote/candle and revision groups, nearby unused records,
+same-interval early/late revisions, changed-then-repeat records, missing early
+records and Greek glyph/midpoint members. Quote receipts and candle intervals
+SHALL remain distinct. Close/payload changes, IDs and receipts SHALL NOT be
+conflated; study rules are host examples, not matching or broker valuation.
+Separate groups SHALL include host valuation markers and named values/units,
+including missing data.
 
 #### Scenario: Switch quote/candle and revision groups
 - **WHEN** the user switches groups for the same minute
 - **THEN** the exact supplied quotes/revisions and declared edges are highlighted while other records remain visible
 - **AND** an identical-payload repeat has a distinct inspectable ID, a missing early record stays missing, and no glyph is offset to separate revisions.
+
+#### Scenario: Inspect own timing and values
+- **WHEN** the user inspects two groups with distinct host-supplied valuation times and own numerical data
+- **THEN** the inspector shows their separate timing and data, without treating either as broker valuation evidence or moving the sources
+- **AND** missing own values are distinguished from zero.
 
 #### Scenario: Explain the study-shaped timing policy
 - **WHEN** the user inspects the fixture's supplied selection metadata
@@ -58,12 +69,12 @@ automatic matching or broker valuation evidence.
 
 ### Requirement: Native Association Interaction Walkthrough
 
-The demo SHALL provide a rendered walkthrough of exact selection, independent
-Y2/Y3 gestures, X navigation/resize, source/mode/axis availability and stale
-bindings. A separate collapse-enabled fixture SHALL contain a real gap for
-collapse/restore verification without relaxing the existing elapsed-time-only
-workspace policy. The walkthrough SHALL verify first-frame native attachment,
-unchanged fit/source times and passive datum/tool interactions.
+The demo SHALL demonstrate exact selection, independent Y2/Y3, X/resize,
+source/mode/axis availability and stale bindings. A separate collapse-enabled
+fixture SHALL contain a real gap without relaxing elapsed-time-only policy.
+It SHALL verify native first-frame attachment, unchanged fit/source times and
+passive datum/tool interaction; save/open SHALL preserve own data and whole-series
+visibility without restoring active inspection.
 
 #### Scenario: Exercise transforms and availability
 - **WHEN** the user independently pans/zooms Y2 and Y3, navigates X, resizes and hides a source or disables a requested Greek candle component
@@ -74,3 +85,8 @@ unchanged fit/source times and passive datum/tool interactions.
 - **WHEN** the separate gap fixture collapses/restores time and a participating dataset is then replaced or reordered
 - **THEN** links follow final plotted coordinates through projection without changing source times
 - **AND** old bindings cannot attach to replacement rows until explicitly rebound, even at identical timestamps.
+
+#### Scenario: Reopen a hidden or shown meta-series
+- **WHEN** the user saves a chart with a hidden or shown meta-series and reopens it
+- **THEN** its data, public references and explicit visibility are restored without restoring inspection emphasis
+- **AND** public bindings are revalidated or diagnosed; ordinary source series retain their existing visible-on-reopen behavior.

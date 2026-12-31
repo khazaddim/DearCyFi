@@ -9,9 +9,8 @@ projects all registered series through its single collapse map.
 `DatumClickEvent` contains `series_id`, `index`, `source_timestamp`, `plot_x` and
 raw datum values, not record identity. Demo-owned maps currently resolve clicks
 and draw exact-record rings. They do not provide a reusable association overlay.
-The existing quote demo's Native/Matched selector remaps quotes/estimates onto an
-artificial 12-second grid and leaves reference coordinates unchanged. That
-remapping is not used by this design.
+The quote demo's former Native/Matched selector remapped quotes/estimates onto an
+artificial 12-second grid; that behavior has been removed and is not used here.
 
 The inspected upstream demo uses `DrawPlotLink(p1=..., p2=...,
 p2_axes=(X1, Y2), thickness_px=...)` inside a non-fitting `DrawInPlot`. The
@@ -24,14 +23,17 @@ features. Availability and behavior in the DearCyFi runtime remain to be tested.
 
 - Expose exact host-selected associations across different sampling and Y scales
   while preserving every member's actual rendered coordinate and record ID.
-- Keep an active group transient, chart-owned, non-fitting, non-interactive and
-  independent of data-series legends and the chart's drawing edit history.
+- Register data-bearing meta-series as chart-owned, independently toggleable
+  logical series. Each holds many associations; visibility applies to the whole
+  meta-series, not individual members, edges or groups. Active inspection is
+  transient and does not gate visibility.
 - Use native endpoint projection for transforms; update only on discrete changes
   in data, projection, axis assignment, visibility or glyph configuration.
 - Keep host record stores, matching, valuation and calculation lineage outside
-  renderers. An edge by itself asserts association, not a calculation dependency.
+  renderers. Host-supplied valuation markers/numbers are data, not calculated
+  results; an edge asserts association, not a calculation dependency.
 - No common timestamp, nearest-record lookup, automatic graph edges, cross-plot
-  projection, graph layout, provider loading, financial solver or snapshot kind.
+  projection, graph layout, provider loading or financial solver.
 
 ## Decisions
 
@@ -41,12 +43,13 @@ Proposed operations on `DearCyFi` (new API names, not aliases for existing APIs)
 
 | Operation | Contract |
 | --- | --- |
-| `bind_record_ids(series_id, record_ids, *, dataset_id, generation, resolver=None)` | Bind an immutable ordered ID sequence to current rows of this chart's registration and current data revision. IDs are unique within the series/generation; equal timestamps and values remain legal. A resolver is optional for additional series types. |
-| `set_record_associations(groups, *, dataset_id, generation)` | Validate and replace the chart's group definitions atomically for one published dataset. Group/member IDs and declared edges are checked before replacing a valid definition set. |
-| `activate_record_association(group_id)` | Resolve and display one supplied group; unknown IDs fail clearly. Stale or unavailable members produce statuses and no fallback. |
-| `clear_record_association()` | Clear active drawings/selection without changing definitions, bindings, data or navigation; idempotent. |
-| `record_associations_for(series_id, record_id)` | Return all group IDs containing this exact record in the current dataset, for host click-choice UI. |
-| `record_association_status` | Read-only active-group/member diagnostics, including dataset/generation and resolution reasons. |
+| `register_association_meta_series(series_id, *, label, visible=True, ...)` | Register a logical meta-series with stable chart identity, native legend entry and explicit styling/marker options. Ordinary source registrations remain separate. |
+| `bind_record_ids(series_id, record_ids, *, dataset_id, generation, resolver=None, persist=False)` | Bind immutable ordered public IDs to current source rows and revision. `persist=True` explicitly permits saving this binding in referencing meta-series; without it, restored definitions remain but require rebind. |
+| `set_record_associations(meta_series_id, groups, *, dataset_id, generation)` | Atomically publish a list of dictionaries or equivalent descriptors as rows of that meta-series. Group/member IDs and declared edges are checked before replacement. |
+| `activate_record_association(meta_series_id, group_id)` | Optionally emphasize one supplied group for inspection; it does not control which groups are visible. Unknown IDs fail clearly. |
+| `clear_record_association(meta_series_id)` | Clear inspection emphasis only; definitions, source bindings, visibility and data are unchanged. |
+| `record_associations_for(series_id, record_id)` | Return `(meta_series_id, group_id)` candidates for an exact record in the current dataset. |
+| `record_association_status(meta_series_id)` | Read-only diagnostics for group/member resolution and optional inspection, including dataset/generation and reasons. |
 
 Use small immutable group/member/edge descriptors. A group contains `id`,
 `members` and optional `edges`; each member has a group-local `id`, `series_id`,
@@ -59,7 +62,19 @@ edges and mismatched dataset/generation before publication. A group may retain
 an unresolved record or currently unbound series, which is diagnosed rather
 than rejected as a malformed definition. Do not silently drop those members.
 
-No automatic activation on datum clicks in the core. The host resolves the
+Association rows can also carry optional `valuation_time` (finite source-time
+coordinate), `marker_axis` (`Y1`/`Y2`/`Y3`), `marker_value` (finite Y value or
+absent for a time-only marker), `numeric_values` (named finite values or null)
+and `numeric_units` (named strings for supplied values). Reject non-finite
+numeric inputs, malformed mappings and unknown units/axes; missing optional
+values are distinct from zero. The host supplies all meanings; a valuation
+marker is not proof of broker valuation or simultaneity. Multiple meta-series
+may be registered; each has one native legend entry that hides/shows all of
+its groups, edges, highlights and own markers together. No per-group visibility
+controls are needed. Displayed meta-series rows default to visible; individual
+selection is an inspection emphasis, not a visibility gate.
+
+No automatic inspection activation on datum clicks in the core. The host resolves the
 positional click immediately through a current binding, asks for candidate group
 IDs, and chooses or presents a choice. Direct group-ID selection resolves
 coincident records without needing each to have a distinct mouse hit.
@@ -88,7 +103,7 @@ even if length, times and values are unchanged. Supplementary layer removal,
 registration replacement, chart snapshot restore and chart disposal invalidate
 applicable bindings/drawings. When only one registration changes, unrelated
 members and edges remain resolvable. An explicit same-ID rebind can restore them;
-the overlay never guesses continuity. Keep the active group ID inspectable with
+the overlay never guesses continuity. Keep the active inspection ID inspectable with
 stale-member diagnostics until cleared or replaced by the host.
 
 Projection-only `set_plot_dates`, collapse and real-time restore must refresh
@@ -97,7 +112,11 @@ projection operations from source-data publication in candle adapters, where
 both currently use public update machinery. Batch multi-series projection
 notifications until the existing chart transaction settles, then refresh once.
 On rollback read the final renderer state, not prepared/intermediate dates.
-A snapshot data restore is replacement, not a projection-only restore.
+A snapshot data restore is replacement, not a projection-only restore. The
+meta-series can be rebound atomically when the snapshot includes explicitly
+persisted public source bindings and the restored source order/identity matches.
+Without those bindings, preserve its data/visibility and diagnose unresolved
+references until the host explicitly rebinds; never infer continuity.
 
 Other registered types opt in through a small resolver that supplies row count,
 data-revision identity, change notification and exact anchor resolution. If its
@@ -119,7 +138,11 @@ DearCyGui. The overlay does not convert between Y units.
 | Quote `midpoint` | Exact eligible arithmetic midpoint and plotted X; never synthesize a midpoint for missing/crossed/ineligible sides. |
 | Primary or supplemental candle `close` | Current plotted X and close, plus the actual rendered body's bounds for an outline, including the renderer's doji geometry. |
 | Analytics `estimate` | Current plotted X and supplied scalar estimate at its assigned axis; do not use a reference or a quantile median instead. |
-| Analytics `greek_candle` | Outline the actual Greek candle glyph; the declared connector anchor is its supplied Greek close. Missing close leaves the member unrenderable; do not substitute an endpoint. |
+| Analytics `actual` | Explicit host-declared actual scalar; the role must not be inferred from a legend label, timestamp or reference. It may be on a separately registered trace. |
+| Analytics `reference` | Exact paired reference at its own plotted X and supplied Y; distinct from `actual` unless the host explicitly declares that meaning. |
+| Analytics `quantile_q05`, `quantile_q25`, `quantile_q50`, `quantile_q75`, `quantile_q95` | Exact supplied quantile Y at the owning row's plotted X; Q50 is distinct from estimate and Greek midpoint. |
+| Analytics `greek_candle_open`, `greek_candle_high`, `greek_candle_low`, `greek_candle_close` | Requested supplied Greek endpoint at the owning row's plotted X and assigned axis; roles remain literal, never sorted or substituted. |
+| Analytics `greek_candle` | Outline the actual Greek candle glyph; the declared connector anchor is its supplied Greek close. Missing close leaves this outline role unrenderable; do not substitute another endpoint. |
 | Analytics `greek_candle_midpoint` | Ring the separately supplied Greek-at-underlying-midpoint marker at the renderer's current plotted X. Missing midpoint and disabled Greek candle mode stay absent. |
 | Opt-in other registered series | Resolver-declared exact role, current plotted X, assigned axes and renderability; a scalar econometric point is the first additional consumer. |
 
@@ -130,19 +153,30 @@ component represented by a rendered line/anchor with markers off may still have
 an exact anchor; do not fabricate a marker or a missing value to make it work.
 Zero alpha does not change record identity or analytic eligibility.
 
+The quote/analytics series' existing estimate/reference pair link remains an
+optional same-metric presentation feature. Meta-series do not automatically
+convert it to a cross-series edge, infer a comparison or prescribe which roles
+the host should connect. The host may use just the anchors it needs and disable
+the existing pair link independently. Exact endpoint availability is a separate
+contract from the meaning or usefulness of any particular linkage.
+
 The Greek candle close-anchor convention is explicit because "the candle" has
 no unique scalar point. Endpoint roles remain literal even for put delta whose
 Greek-at-underlying-high is lower than Greek-at-underlying-low; outlining the
 actual renderer geometry must not reinterpret those values as quantiles.
 
-### 4. Native overlay ownership and refresh
+### 4. Native meta-series ownership and refresh
 
-Own a lazily created, non-legend, `ignore_fit=True` drawing layer on the chart.
+Each meta-series owns its native legend entry and lazily created drawing layer.
+Relationship edges/highlights default to non-fitting; own markers can explicitly
+opt into fit on their declared axis. No implicit Y normalization is performed.
 Axis-bound highlight containers use each member's resolved axes. Each active
 edge has one `DrawPlotLink` with explicit `p1_axes` and `p2_axes`, plain color
 and `thickness_px`; arrows and `warn_on_missing_endpoint` are off. No invisible
-buttons, mouse handlers, legend items, time-series registration or drawing
-history entries belong to the overlay.
+buttons or mouse handlers belong to relationship edges. Own markers may have
+separate opt-in hit/tooltip targets; normal datum and drawing-tool ownership
+must not be intercepted. Meta-series are registered as logical series, not
+drawing-history entries.
 
 Ordinary pan/zoom/resize and independent Y-axis gestures alter transforms, not
 stored endpoints. They must not call Python to reposition or rebuild links,
@@ -150,8 +184,11 @@ compute pixels or copy record stores. Native clipping keeps drawings inside the
 plot. Preserve offscreen data-space endpoints for normal clipping; an offscreen
 member is not a missing record and must not trigger a nearest-visible substitute.
 Axis assignment changes and final plotted-anchor changes are discrete updates,
-so refresh endpoint axis pairs/coordinates then. Fit results with and without
-active groups must be identical.
+so refresh endpoint axis pairs/coordinates then. Own valuation markers project
+through the chart's existing collapse map (never a second collapse); if a
+marker time equals a member's source time, it projects to that same plotted X.
+Fit results with and without association edges must be identical; opt-in own
+markers may explicitly contribute to fit when visible.
 
 When a member becomes hidden, stale, missing, mode-disabled or axis-disabled,
 suppress its highlight and all incident edges, leaving independent edges intact.
@@ -165,13 +202,29 @@ amendment rather than adding per-frame connector-reposition callbacks or showing
 hidden data. Capability discovery is not permission to narrow hidden-source
 behavior silently.
 
-### 5. Optional runtime capability
+### 5. Optional runtime capability and snapshot kind
 
 Do not reference `dcg.DrawPlotLink` at import/class-definition time or require it
 for ordinary chart construction. Check for the native type only on opt-in
 activation. If absent, raise/report a clear capability error, retain ordinary
 chart behavior and expose the demo view as unavailable with an explanation.
 Do not substitute a same-axis `DrawLine` or a callback-based screen-space link.
+An ordinary chart without meta-series remains usable; an older reader rejects
+the explicit `record-association-meta-series` snapshot kind rather than opening
+a partial chart. The existing envelope can carry this kind without changing its
+format version for an additive kind.
+
+Capture canonical meta-series ID/label, rows, own source times/numeric values/
+units, styles, explicit visibility and permitted public bindings. Save no
+projected coordinates, GUI IDs, active inspection, callbacks, private host
+records or calculated values. The stored visibility is an explicit data setting
+for this new kind, not serialization of ordinary native `show`/`enabled` state.
+Restore native ordinary series shown/enabled as today; restore meta-series
+visibility as supplied and synchronize its legend so all its decorations follow.
+Validate field shapes, ID uniqueness, row/member/edge references, source binding
+lengths/order and numeric/axis values atomically. Missing or unpersisted source
+bindings are diagnosed rather than guessed. Validate source binding identity
+before allowing stale IDs to resolve to restored rows.
 
 The handoff's initial wheel is Windows x64 / CPython 3.11,
 `dearcygui-0.1.8+multicontroller.2-cp311-cp311-win_amd64.whl`, in
@@ -179,6 +232,22 @@ The handoff's initial wheel is Windows x64 / CPython 3.11,
 Check interpreter ABI and runtime `DrawPlotLink` presence during implementation,
 then use the supported environment for visual acceptance. A bundled stub alone
 is not runtime proof; proposal authoring does not install this wheel.
+
+### Visual mockup before renderer implementation
+
+Create a standalone DearCyGui mockup, proposed as `record_association_mockup.py`,
+using synthetic data and no production series or provider dependencies. Follow
+the runnable visual-prototype workflow of `quote_analytics_mockup_v2.py` and
+the sibling Howell review-app mockups; do not import either project.
+
+Review overview and close-up states for several simultaneous groups, a
+whole-meta-series legend toggle, exact-ID emphasis, quote/candle/analytics
+anchors, own valuation markers, and missing/hidden/stale sources. Explore link
+style, highlight/outline distinction, marker/label legibility and independent
+Y axes; include a real-gap fixture for native projection. Keep source
+coordinates unchanged and avoid implying that an association is simultaneity
+or broker valuation evidence. Document the command and reviewed visual choices
+before wiring the production renderer; compare the rendered demo to the mockup.
 
 ### 6. Portable desktop fixture, not a notebook or provider loader
 
@@ -194,11 +263,13 @@ Enable and label the independent axes with actual units; do not normalize the
 values. Preserve ordinary desktop tabs, their layouts and the separate
 notebook-launch application. Surrounding unrelated observations remain visible.
 
-The host fixture supplies exact record IDs and groups. Show one active group,
+The host fixture supplies exact record IDs and groups. Display all published
+groups by default; show one optional active inspection group,
 a direct group selector, Clear, existing datum-click selection and a candidate
 choice when a record belongs to multiple groups. The inspector lists every
 member ID, role, series, source/receipt time, interval/revision information,
-status and host-declared input-versus-comparison meaning. No edge itself proves
+status, own valuation marker/numerical data and host-declared input-versus-comparison
+meaning. No edge itself proves
 calculation lineage, simultaneity, broker valuation time or provider finality.
 
 Use synthetic tastytrade-shaped data modeled on the handoff, not a copied private
@@ -230,23 +301,25 @@ collapse/restore; do not relax the old workspace's elapsed-time-only policy.
 
 ## Migration and Proposal Coordination
 
-Removal of Native/Matched functionality from the quote proposal is decided.
-Only its implementation remains pending; approval of this overlay proposal does
-not reopen that decision. Notebook adoption remains a separate deferred step.
+Removal of Native/Matched functionality from the quote proposal is complete;
+approval of this overlay proposal does not reopen that decision. Notebook
+adoption remains a separate deferred step.
 
 The concurrently amended `add-quote-analytics-series` proposal replaces its
-Native/Matched view requirement with original timing preservation. Its pending
-task owns deleting the existing selector, `_change_basis` and the 12-second
+Native/Matched view requirement with original timing preservation. Its completed
+task deleted the selector, `_change_basis` and the 12-second
 coordinate remapping, plus updating status/docs/assertions. This proposal does
 not remove host-supplied matching profiles, valuation metadata or exact
 estimate/reference pair links in `PlotAnalyticsSeries`.
 
 The new association overlay adds cross-series group semantics; existing
-same-metric pair links remain valid and independent. It neither adds research
-IDs to canonical series arrays nor changes chart documents. Saving excludes
-the transient group, definitions, bindings and private drawings. Successful
-chart restore clears/invalidate associations before new rows can be addressed;
-failed restore cannot make stale old IDs address partially replaced contents.
+same-metric pair links remain optional and independent, not prerequisites or
+automatically generated meta-series edges. It neither adds research
+IDs to canonical source series arrays nor stores private host records. The new
+snapshot kind explicitly persists meta-series definitions, own data/visibility
+and opted-in public bindings; it excludes active inspection and private drawings.
+Successful chart restore revalidates or invalidates bindings before new rows can
+be addressed; failed restore cannot make stale old IDs address replaced contents.
 
 After approval, publish implementation in the library and demo repositories
 with focused tests and a tested gitlink. No changes to the upstream demo or
@@ -266,7 +339,8 @@ rollback leaves ordinary charts usable.
 - Unit tests cover malformed definitions, duplicate row IDs, empty/highlight-only
   groups, ambiguous membership, exact roles, partial availability, stale/rebound
   generations and different datasets, public mutation paths, rollback,
-  projection-only refresh, axis reassignment, removal and snapshot exclusion.
+  projection-only refresh, axis reassignment, removal, own data/marker projection
+  and snapshot round trips for hidden/shown meta-series and public bindings.
 - Native tests must exercise Y2 and Y3 independently, X pan/zoom, viewport resize,
   collapse/restore of a real gap and source times, visibility/mode/axis changes,
   fit and datum/drawing-tool gestures. Check attachment in the first frame with
