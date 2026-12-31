@@ -142,6 +142,76 @@ def test_fixture_reproducibility_and_row_ids():
     assert [row.event for row in first.records if row.kind == "quote"][:2] == [0, 0]
 
 
+def test_quote_workspace_keeps_original_coordinates_without_a_timing_selector():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "DearCyFi_Demo"))
+    from data_widgets.quote_fixture import REFERENCE_TIMES, TIMES
+    from data_widgets.quotes import QuotesWorkspace
+    context = dcg.Context()
+    with dcg.Window(context):
+        workspace = QuotesWorkspace(context)
+    assert not hasattr(workspace, "basis") and not hasattr(workspace, "_change_basis")
+    assert "original events" in workspace.status.value
+    assert "Selected-pair difference" in workspace.plots["difference"].Y1.label
+    for name in ("quote", "spot", "analytics", "difference"):
+        np.testing.assert_equal(workspace.series[name].plot_dates, TIMES)
+        np.testing.assert_equal(workspace.series[name].source_dates, TIMES)
+    np.testing.assert_equal(workspace.series["analytics"].reference_plot_dates, REFERENCE_TIMES)
+    np.testing.assert_equal(workspace.series["reference"].plot_dates, REFERENCE_TIMES)
+    np.testing.assert_equal(workspace.plots["underlying"].get_time_series("candle").source_dates, TIMES)
+    pin = workspace.batch.row_ids["estimate"][2]
+    workspace.pin = pin
+    workspace._show_pin()
+    workspace.metric_control.value = "IV"
+    workspace._change_metric()
+    for name in ("quote", "spot", "analytics", "difference"):
+        np.testing.assert_equal(workspace.series[name].plot_dates, TIMES)
+    np.testing.assert_equal(workspace.series["reference"].plot_dates, REFERENCE_TIMES)
+    assert workspace.pin == pin
+    assert "Broker valuation time: unknown" in workspace.record_text.value
+    workspace._restored(workspace.plots["metric"])
+    assert workspace.pin == pin
+    assert "matching fixture order/identity" in workspace.status.value
+
+
+def test_quote_workspace_preserves_missing_event_and_separate_estimate_and_reference_times():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "DearCyFi_Demo"))
+    from data_widgets.quotes import QuotesWorkspace
+    context = dcg.Context()
+    with dcg.Window(context):
+        workspace = QuotesWorkspace(context)
+    workspace.scenario.value = "Asynchronous receipts/revisions"
+    workspace._reload()
+    for name in ("quote", "spot"):
+        assert math.isnan(workspace.series[name].plot_dates[2])
+        assert math.isnan(workspace.series[name].source_dates[2])
+    for name in ("analytics", "difference"):
+        assert workspace.series[name].plot_dates[2] == 25
+        assert workspace.series[name].source_dates[2] == 25
+    assert workspace.series["reference"].plot_dates[2] == 25
+    assert workspace.series["reference"].plot_dates[3] == 44
+    assert workspace.series["analytics"].reference_plot_dates[3] == 44
+    assert workspace.plots["underlying"].get_time_series("candle").source_dates[2] == 25
+    assert math.isnan(workspace.series["analytics"].values[3])
+    assert math.isnan(workspace.series["difference"].values[3])
+    record = next(row for row in workspace.batch.records if row.id == workspace.batch.row_ids["option"][2])
+    assert record.event is None and record.receipt == 27
+    workspace.pin = record.id
+    workspace._show_pin()
+    assert "Event: None | Receipt: 27" in workspace.record_text.value
+    assert "event absent; receipt is separate" in workspace.record_text.value
+    assert "Broker valuation time: unknown" in workspace.record_text.value
+    assert not workspace.highlights["price"].children
+    for chart in workspace.plots.values():
+        workspace._restored(chart)
+    assert workspace.pin == record.id
+    assert "matching fixture order/identity" in workspace.status.value
+    workspace.profile.value = "empty window"
+    workspace._reload()
+    assert all(math.isnan(value) for value in workspace.series["difference"].values)
+    workspace._restored(workspace.plots["difference"])
+    assert "matching fixture order/identity" in workspace.status.value
+
+
 def test_quote_controls_secondary_window_reopens_with_same_state():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "DearCyFi_Demo"))
     from data_widgets.quotes import QuotesWorkspace
