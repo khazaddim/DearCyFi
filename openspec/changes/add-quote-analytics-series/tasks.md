@@ -15,10 +15,11 @@
 ## 3. Build the demo workspace
 
 - [x] 3.1 Add the isolated sibling tab in the existing demo submodule; wire each real series into deterministic local fixtures as it becomes available.
-- [x] 3.2 Link elapsed-time navigation and cursor, add independent metric scales, source controls, native/matched time bases, and frozen profile/variant diagnostics. Expose all mockup visual knobs plus RGB/alpha controls, fixture defaults and explicit Reset view; preserve navigation/pin/generation on presentation changes and hide links to hidden sources.
+- [x] 3.2 Link elapsed-time navigation and cursor, add independent metric scales, source controls and frozen profile/variant diagnostics. Expose all mockup visual knobs plus RGB/alpha controls, fixture defaults and explicit Reset view; preserve navigation/pin/generation on presentation changes and hide links to hidden sources.
 - [x] 3.3 Bind current-generation datum hits to exact record IDs; implement persistent pin, linked input highlighting, Clear, Reveal, and stale work handling.
 - [x] 3.4 Deliver all fixture scenarios, seed/reset and deterministic event playback, including the V2 visual fixture with Delta/IV/Vega, equal/unequal/missing/zero displayed sizes, earlier/later/same-time and non-nearest reference pairs, skewed supplied uncertainty and estimate/median differences; ensure tab exit, repeated Play/Pause, and contract changes do not affect the existing tabs. Add the README walkthrough for visual semantics, all controls and close-up inspection.
 - [x] 3.5 Add a labeled synthetic Greek candle sensitivity fixture and controls; show a midpoint-based put delta with a distinguishable diamond and square, endpoint-role labels, missing components and an inverted Greek-at-underlying-high/low ordering without implying uncertainty or a pricing model. Group Greek candles, violins and quantiles in labeled control sections and keep them independently selectable.
+- [ ] 3.6 Apply the revised timing requirement: remove the existing Native/Matched selector, `_change_basis` callback and uniform 12-second remapping; preserve original observation coordinates, source times, host-supplied profiles/results and unknown broker valuation times. Update affected status text, README walkthrough and existing assertions; verify quote/reference/estimate callers after the cutover without implementing the separate association overlay here.
 
 ## 4. Integrate chart persistence
 
@@ -46,7 +47,8 @@ measurements, not a universal frame-time guarantee.
 | --- | --- |
 | F01-F07 | Composition and source overlays; raw quality states; exact hold boundary; empty/isolated fit; legend hide/redraw; duplicate times; failed updates preserve prior targets and maps. |
 | F08-F13 | Signs, IV above 100 percent and convention mismatches; named matched differences without fabricated zeroes; Y1/Y2/Y3 and independent linked pane scales; visibility does not change results. |
-| F14-F19 | Missing source times and independent receipts; DST/early close; cutoff ties and reconnection; invalid/delayed revisions; zero, independent and joint offsets; empty and retrospective-only paths. |
+| F14-F15 (revised T1) | Preserved original coordinates, missing source times and independent receipts, explicitly unknown broker valuation times, DST/early-close bounds; no Native/Matched selector or artificial timestamp remapping. |
+| F16-F19 | Cutoff ties and reconnection; invalid/delayed revisions; zero, independent and joint offsets; empty and retrospective-only host-supplied paths. |
 | F20-F26 | Custom hover and clicks with markers/tooltips off; overlaps/drag/drawing-tool arbitration; stale events after reordering or restore; exact lineage vs. nearest input; unknown broker assumptions; stable pin and explicit reveal/clear; contract/deletion lifecycle. |
 | F27-F30 | Canonical chart round trip and atomic rejection of bad/unknown kinds; resolved vs. unmatched artifact bindings; delayed-load rejection; dense detail and hidden fit without analytical data loss. |
 | F31-F35 | Run the actual offline tab with labeled fixtures; deterministic reset/seed and playback including equal-time events; existing-tab isolation; use real controls to pin and reveal exact inputs. |

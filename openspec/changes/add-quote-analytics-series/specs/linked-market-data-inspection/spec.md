@@ -31,23 +31,24 @@ denominators, records or lineage.
 - **THEN** both sources keep distinct record identities, and the visible layer remains clickable
 - **AND** prior calculations still reference the source IDs actually used.
 
-### Requirement: Native and Matched Time Views
+### Requirement: Preserved Observation Times and Honest Timing Metadata
 
-The workspace SHALL distinguish native observations from matched valuation
-boundaries, retaining actual times, precision, time bases and candle bounds.
-It SHALL use UTC instants with a labeled display zone and retain real gaps.
-It SHALL count records missing the selected time basis without substituting
-another stream's time or fabricating timestamps.
+The workspace SHALL retain original observation coordinates, precision, declared
+time bases, real gaps and candle bounds. It SHALL label UTC/display-zone or
+synthetic elapsed-time coordinates and report missing times without fabrication
+or cross-stream substitution. Host calculation/comparison times SHALL remain
+separate metadata; unknown broker valuation times SHALL stay unknown. It SHALL
+NOT require Native/Matched views or artificial time alignment.
 
-#### Scenario: Switch a record without a source time from receipt to event view
-- **WHEN** the user switches time bases after inspecting a quote at its real receipt time
-- **THEN** the quote is reported as missing source time and not plotted at a fabricated event time
-- **AND** the record and receipt time remain inspectable.
+#### Scenario: Inspect a record without a source event time
+- **WHEN** a record has its own receipt time but lacks a source event time
+- **THEN** its receipt remains inspectable and may be plotted under an explicitly declared receipt-coordinate policy
+- **AND** its missing event time is reported and no fabricated event coordinate is supplied.
 
 #### Scenario: Inspect separate quote and analytics receipts
 - **WHEN** quote and broker analytics records are received at different times
-- **THEN** the native receipt view uses each record's own receipt
-- **AND** the matched view identifies the separate valuation boundary and preserves both original times.
+- **THEN** receipt-coordinate plotting uses each record's own receipt and preserves both original times
+- **AND** a host-supplied comparison boundary does not relabel or move either observation, put it on an artificial uniform grid, imply simultaneity or establish the broker's unknown valuation time.
 
 #### Scenario: Inspect around a DST change and an early close
 - **WHEN** records span a local-time offset change or a shortened session
@@ -109,7 +110,7 @@ together, retaining the prior valid state on failure.
 - **THEN** its original profile remains visible rather than relabeling it as a new calculation.
 
 #### Scenario: Resolve a stale target or artifact
-- **WHEN** queued work references a replaced contract, time view, or restored chart
+- **WHEN** queued work references a replaced contract, series projection, or restored chart
 - **THEN** old indices cannot address new records and replaced items do not keep stale tooltips or highlights
 - **AND** incompatible artifact identity or contents leave provenance explicitly unresolved.
 

@@ -20,7 +20,9 @@ The demo tab bar and provider-neutral `DatumInspector` live in the
 
 - Deliver reusable series and a real demo consumer incrementally without waiting
   for external data or a research host.
-- Keep native time, comparison valuation, and exact-record provenance distinct.
+- Preserve original observation coordinates and exact-record provenance, with
+  known host calculation/comparison times as separate metadata and unknown
+  broker valuation times left unknown. Do not require Native/Matched remapping.
 - Show how a candle-derived Greek varies with underlying OHLC inputs without
   conflating a hypothetical calculation with a probability distribution or
   moving the preferred estimate.
@@ -455,11 +457,23 @@ proximity to select calculation inputs. Use explicit cursor readout policy
 per-stream age limit; otherwise absent, with age when present). This policy is
 display-only. Highlight resolved, visible inputs without exposing hidden items
 or changing the view. Reveal inputs explicitly zooms the linked X ranges to
-resolvable visible inputs; report any hidden, out-of-time-basis, or unavailable
+resolvable visible inputs; report any hidden, missing-coordinate, or unavailable
 inputs rather than substituting. A source observation click pins just that source
 record.
 
 ### Time, matching, and provenance boundary
+
+The original handoff T1's Native/Matched view requirement is superseded by the
+separate `add-record-association-overlay` proposal. Keep observations at their
+original declared coordinates and delete the existing demo's Native/Matched
+selector, `_change_basis` callback and artificial 12-second remapping in the
+pending cutover. There is no requirement to give asynchronous observations a
+common timestamp. Preserve receipt/event/interval metadata and explicitly
+unknown broker valuation times. Host-supplied calculation times and comparison
+boundaries remain distinct metadata, not chart-generated alignment coordinates.
+The existing elapsed-time-only workspace policy and selected estimate/reference
+pair links remain unchanged; the new generic overlay owns cross-series groups
+and its separate opt-in three-axis demo view.
 
 Render POSIX seconds but retain source precision and stable record IDs in the
 store. Keep instrument (including effective option terms), source, time basis,

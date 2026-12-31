@@ -14,16 +14,22 @@ Simulated sources, analytics, timing and differences SHALL be labeled synthetic.
 
 ### Requirement: Deterministic Fixture Scenarios and Controls
 
-The tab SHALL provide seed, scenario, contract/session, time basis and comparison
-profile selection. The fixtures SHALL reproduce the same records, IDs, order and
-relationships for the same configuration. Presentation-only controls SHALL NOT
-regenerate records.
+The tab SHALL provide seed, scenario, contract/session and comparison profile
+selection, with explicit original-coordinate timing labels. It SHALL NOT offer
+a Native/Matched remapping control. The fixtures SHALL reproduce the same
+records, IDs, order and relationships for the same configuration.
+Presentation-only controls SHALL NOT regenerate records.
 
 #### Scenario: Exercise fixture cases and display options
 - **WHEN** the user selects a fixture scenario
 - **THEN** the tab offers baseline, asynchronous receipts/revisions, gaps/quote quality, dense/equal-time events, units/scales, exact-input provenance, and lifecycle/replacement cases
 - **AND** source, quote component, marker, tooltip, metric, step and hold-limit controls change display without regenerating data
 - **AND** configuration, diagnostic counts and pin/Clear/Reveal controls remain visible.
+
+#### Scenario: Preserve original observation coordinates
+- **WHEN** the user inspects asynchronous quote and reference records or changes presentation controls
+- **THEN** each observation retains its original coordinate and no uniform-grid remapping is applied
+- **AND** the tab reports the coordinate meaning without implying a shared or known broker valuation time.
 
 #### Scenario: Switch to another contract
 - **WHEN** the user changes to the second fixture contract after pinning a calculated Greek

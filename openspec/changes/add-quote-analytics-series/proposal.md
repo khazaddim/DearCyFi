@@ -36,8 +36,11 @@ provide quote composites, unit-aware comparisons, or linked provenance inspectio
 - Add independently registered candle layers alongside the existing `set_data`
   candle path, and extend chart datum clicks with a frozen `QuoteDatum`.
 - Add a real-time-axis, single-contract workspace with linked X ranges and cursor,
-  independent metric scales, explicit native/matched views, and exact-ID pinned
-  input inspection. This is elapsed time, not a requirement for live market data.
+  independent metric scales, preserved original observation coordinates and
+  exact-ID pinned input inspection. This is elapsed time, not a requirement for
+  live market data. Do not require Native/Matched views or remap records to an
+  artificial common timestamp; remove the existing demo selector and uniform
+  12-second remapping during the pending implementation cutover.
 - Deliver the workspace in a **Quotes & Greeks (Synthetic)** sibling tab in the
   existing demo. Deterministic, labeled fixtures exercise comparison, playback,
   interaction, and restore without providers, credentials, or a pricing engine.
@@ -61,6 +64,19 @@ normalization, valuation, and empirical acceptance. It can supply immutable inpu
 and precomputed comparisons through the same contract, but Tastytrade/Massive
 adapters, pricing engines, a general workspace file format, multi-contract/chain
 displays, depth, and strategy replay are not part of this change.
+
+## Record Association Revision
+
+The separate [record-association proposal](../add-record-association-overlay/proposal.md)
+replaces the original handoff T1's mandated Native/Matched inspection views with
+host-defined exact-record associations drawn at existing coordinates. This
+pending change retains original times, missing-time diagnostics, candle bounds,
+unknown broker valuation times, host-supplied profiles and declared comparison
+results. Known valuation times remain host metadata, not a common timestamp
+assigned by the chart. The generic overlay and its opt-in three-axis view belong
+to that separate proposal; existing linked panes and same-metric selected-pair
+links remain in this change. Updating this proposal does not itself remove the
+currently implemented selector; the cutover is a pending task.
 
 ## Impact
 
