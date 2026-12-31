@@ -58,8 +58,9 @@ underlying sources.
 
 ## Scope and Non-Goals
 
-This is a proposal, not implementation approval. No dependency installation,
-source changes, database access or demo gitlink update is part of authoring it.
+The project owner approved this proposal on 2026-12-31 (task 1.1). No dependency
+installation, source changes, database access or demo gitlink update is part of
+authoring it.
 
 The overlay is a data-bearing meta-series, not a source series, graph-layout
 engine, matching engine or pricing engine. It accepts associations already
