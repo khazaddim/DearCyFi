@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from time import monotonic
 from types import SimpleNamespace
 
 import dearcygui as dcg
@@ -280,7 +281,7 @@ def test_context_menu_tooltip_attaches_explanatory_text(chart, monkeypatch):
     monkeypatch.setattr(
         dcg,
         "Text",
-        lambda _context, **kwargs: texts.append(kwargs["value"]),
+        lambda _context, **kwargs: texts.append(kwargs),
     )
     target = object()
     chart._context_menu_items = {"collapse": target}
@@ -289,4 +290,78 @@ def test_context_menu_tooltip_attaches_explanatory_text(chart, monkeypatch):
     chart._add_context_menu_tooltip("collapse", "Restore original time.")
 
     assert chart._context_menu_tooltips["collapse"].kwargs["target"] is target
-    assert texts == ["Restore original time."]
+    assert texts == [{"value": "Restore original time.", "wrap": 340}]
+
+
+def test_diagnostic_tooltips_are_targeted_and_explain_each_setting():
+    chart = DearCyFi(dcg.Context(), prewarm=False)
+    expected = {
+        "date_labels": ("existing X-axis labels", "does not add ticks"),
+        "date_debug": ("yellow bottom pulses", "No pulses"),
+        "overlap": ("green bottom traces", "Red marks", "no overlap"),
+    }
+    for key, phrases in expected.items():
+        tooltip = chart._context_menu_tooltips[key]
+        assert tooltip.target is chart._context_menu_items[key]
+        assert len(tooltip.children) == 1
+        text = tooltip.children[0]
+        assert text.wrap == 340
+        assert all(phrase in text.value for phrase in phrases)
+
+
+def test_nested_diagnostic_menu_shows_hover_tooltips_without_toggling():
+    context = dcg.Context()
+    viewport = context.viewport
+    viewport.initialize(visible=False, width=800, height=650, always_submit_to_gpu=True)
+    viewport.wait_for_input = False
+    with dcg.Window(context, primary=True):
+        chart = DearCyFi(context, prewarm=False, width=750, height=550, collapsed_time_cursor_tag=False)
+    mouse = (400, 220)
+
+    def draw(count=1):
+        for _ in range(count):
+            context.inject_mouse_pos(*mouse)
+            viewport.wake(full_refresh=True)
+            viewport.render_frame()
+            context.queue.submit(lambda: None).result(timeout=3)
+
+    def move(position):
+        nonlocal mouse
+        mouse = position
+        draw(3)
+
+    def click(position, button):
+        move(position)
+        context.inject_mouse_down(button)
+        draw()
+        context.inject_mouse_up(button)
+        draw(3)
+
+    def until(condition):
+        deadline = monotonic() + 5
+        while not condition():
+            assert monotonic() < deadline
+            draw()
+
+    def center(item):
+        x, y = item.state.pos_to_viewport
+        width, height = item.state.rect_size
+        return x + width / 2, y + height / 2
+
+    draw(5)
+    click((400, 220), dcg.MouseButton.RIGHT)
+    diagnostics = chart._context_menu_items["diagnostics"]
+    until(lambda: diagnostics.state.visible)
+    move(center(diagnostics))
+    items = [chart._context_menu_items[key] for key in ("date_labels", "date_debug", "overlap")]
+    until(lambda: all(item.state.visible for item in items))
+    before = [item.value for item in items]
+    for item, key in zip(items, ("date_labels", "date_debug", "overlap")):
+        move(center(item))
+        tooltip = chart._context_menu_tooltips[key]
+        until(lambda: tooltip.state.visible and tooltip.children[0].state.visible)
+        assert item.state.hovered
+        assert [entry.value for entry in items] == before
+    move((790, 640))
+    until(lambda: not chart._context_menu_tooltips["overlap"].state.visible)
+    assert [item.value for item in items] == before

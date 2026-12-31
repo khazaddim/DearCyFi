@@ -17,7 +17,9 @@ p2_axes=(X1, Y2), thickness_px=...)` inside a non-fitting `DrawInPlot`. The
 primitive supports separate endpoint axis pairs; unlike a Python screen-space
 line it follows independent axis transforms in the native draw pass. The demo
 also exposes arrows and missing-endpoint warnings; these are not first-demo
-features. Availability and behavior in the DearCyFi runtime remain to be tested.
+features. Runtime availability, independent-axis projection and explicit
+visibility/fit gating were verified in `.venv-dcg`; see the prerequisite notes
+below. Production integration and rendered acceptance remain pending.
 
 ## Goals and Non-Goals
 
@@ -66,8 +68,12 @@ Association rows can also carry optional `valuation_time` (finite source-time
 coordinate), `marker_axis` (`Y1`/`Y2`/`Y3`), `marker_value` (finite Y value or
 absent for a time-only marker), `numeric_values` (named finite values or null)
 and `numeric_units` (named strings for supplied values). Reject non-finite
-numeric inputs, malformed mappings and unknown units/axes; missing optional
-values are distinct from zero. The host supplies all meanings; a valuation
+numeric inputs, malformed mappings/unit labels and unsupported axes; missing optional
+values are distinct from zero. Unit labels are optional non-empty host-supplied
+strings, not an allowlist; unit-map keys must name supplied numeric fields.
+Missing units remain unspecified. The overlay uses numerical coordinates and
+assigned axes without interpreting labels, converting units, normalizing values
+or checking dimensional consistency. The host supplies all meanings; a valuation
 marker is not proof of broker valuation or simultaneity. Multiple meta-series
 may be registered; each has one native legend entry that hides/shows all of
 its groups, edges, highlights and own markers together. No per-group visibility
@@ -79,12 +85,39 @@ positional click immediately through a current binding, asks for candidate group
 IDs, and chooses or presents a choice. Direct group-ID selection resolves
 coincident records without needing each to have a distinct mouse hit.
 
+### Host preparation and deferred notebook adoption
+
+Record bindings extend the existing chart registration layer; they are not a
+second source registration system. The host supplies stable series IDs and one
+unique record ID per row of each participating source publication. Reuse a
+suitable provider ID or assign an ID once during ingestion; UUIDs are an option,
+not a mandatory format. Timestamp/value hashes identify content, not distinct
+receipts or identical-payload repeats, and must not substitute for record identity.
+IDs live in chart bindings, separate from renderer numerical arrays. Participating
+renderers/adapters still need exact-anchor and source-mutation hooks.
+
+A future notebook interface can prepare source arrays, their series IDs and
+ordered record IDs, meta-series IDs and association dictionaries together before
+launching the viewer. The viewer performs `register sources -> bind record IDs ->
+publish associations` internally. The notebook need not first load sources,
+retrieve opaque registrations from DearCyFi, then send associations back: all
+references are host-known IDs. The same flow applies to an in-process host.
+
+This is an architectural note for later notebook adoption, not a notebook request
+schema or transport implementation. Do not modify the notebook launcher, child
+protocol or application format in this change. Interactive updates after launch
+may be designed separately; they are not required for initial association loading.
+When using chart JSON, preserve opted-in IDs with their source snapshots rather
+than regenerating IDs on reopen; the snapshot binding validation contract still
+applies.
+
 ### 2. Identity and generation are separate from projection
 
 A binding stores the registered object identity, dataset/generation, immutable
 ordered record IDs, an ID-to-row map and a data-revision token. Do not copy all
 source/value arrays to prove identity. Build the ID lookup once at bind time;
-resolve only active members thereafter. A matching generation integer from a
+resolve members of visible published groups thereafter, not only the optionally
+inspected group. A matching generation integer from a
 different dataset is not the same publication.
 
 All supported public data mutations must make an old binding unusable before
@@ -266,6 +299,17 @@ then use the supported environment for visual acceptance. A bundled stub alone
 is not runtime proof; proposal authoring does not install this wheel.
 
 ### Visual mockup before renderer implementation
+
+Explore a vertical tick for each group as part of the association's visual design,
+including a supplied valuation time without a Y value. Use an elongated vertical
+segment spanning a range of Y values rather than a single-value mark. Provide an
+interactive tick-length control in the mockup to try short and long extents.
+Settle placement, axis ownership, default extent and styling during review; its extent
+is visual decoration, not a numerical interval. Do not imply a measured Y
+value where none was supplied. Do not anchor ticks to the plot bottom: this
+proposal does not introduce pan/zoom repositioning callbacks or a new DearCyGui
+capability to maintain that attachment. The group-tick design must preserve
+native transform-only navigation without Python connector work.
 
 Create a standalone DearCyGui mockup, proposed as `record_association_mockup.py`,
 using synthetic data and no production series or provider dependencies. Follow

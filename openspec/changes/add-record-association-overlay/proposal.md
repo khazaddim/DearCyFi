@@ -86,6 +86,11 @@ edges are plain, undirected lines without warning crosses.
   viewer is an intended later consumer of the same chart-owned association APIs.
   Do not couple the reusable machinery to the desktop fixture or alter the notebook
   application format here.
+  A future notebook host can prepare source data, stable series IDs, ordered record
+  IDs and associations together. The viewer registers, binds and publishes them
+  without a registration-retrieval round trip. These are design notes only; no
+  notebook transport, request schema or interactive update protocol is implemented
+  by this change.
 - `add-datum-click-callbacks` supplies the positional click payload; resolve it
   against current-generation row bindings without adding broker IDs to series or
   changing the payload. Existing `series-axis-assignment` and

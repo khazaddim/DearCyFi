@@ -23,10 +23,7 @@ from .range_box_tools import RangeBoxGeometry, RangeBoxTool
 from ._drawing_history import DrawingHistory
 
 log = logging.getLogger(__name__)
-_DIAGNOSTICS = ("_diag_extents_series", "_diag_overlaps_series", "_diag_date_context_series")
-_DIAGNOSTIC_AXIS = ("constraint_min", "constraint_max", "lock_min", "lock_max",
-                    "no_tick_labels", "no_tick_marks", "no_gridlines", "no_label",
-                    "no_side_switch", "no_highlight", "no_menus")
+_DIAGNOSTICS = ("_diag_extents_series", "_diag_overlaps_series", "_diag_date_context_series", "_diag_layer")
 
 _CONTENTS = (
     "dates", "opens", "highs", "lows", "closes", "index", "volume", "_index_is_default",
@@ -37,6 +34,7 @@ _CONTENTS = (
     "_time_locator_use_iso8601", "_vectorized_collapse", "_apply_date_context_labels",
     "_last_axis_resize_info", "_last_resize_time_format_info", "_last_tick_counts",
     "_anchor_tooltips_enabled", "_label_overlap_debug", "_date_context_debug", *_DIAGNOSTICS,
+    "_diag_styles", "_diag_x", "_diag_rects", "_diag_display_key",
 )
 _AXIS_PRESENTATION = ("enabled", "label", "scale", "invert", "opposite")
 _AXIS_ROLLBACK = (*_AXIS_PRESENTATION, "min", "max", "no_initial_fit", "auto_fit")
@@ -584,9 +582,6 @@ def _publish(chart, stage, view):
         old_contents = _properties(chart, (*_CONTENTS, "_horizontal_bars_id"))
         old_axes = {name: _properties(getattr(chart, name), _AXIS_ROLLBACK) for name in AXES}
         unset_axes = [name for name in AXES if _range(getattr(chart, name)) is None]
-        had_diagnostics = any(old_contents[name] is not None for name in _DIAGNOSTICS)
-        if had_diagnostics:
-            old_axes["Y2"].update(_properties(chart.Y2, _DIAGNOSTIC_AXIS))
         old_ticks = _properties(chart.X1, _TICKS)
         old_legend = _properties(chart.legend_config, _LEGEND)
         old_plot = _properties(chart, (*_NATIVE_TIME, "no_legend"))
@@ -607,8 +602,6 @@ def _publish(chart, stage, view):
                 chart._time_series["candles"].series.chart = chart
             for tool in chart.tools:
                 tool._chart = chart
-            if had_diagnostics:
-                _configure(chart.Y2, _properties(stage.Y2, _DIAGNOSTIC_AXIS))
             _publish_view(chart, stage, view)
         except Exception as exc:
             try:

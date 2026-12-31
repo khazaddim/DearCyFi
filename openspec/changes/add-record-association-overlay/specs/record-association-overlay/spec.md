@@ -27,13 +27,11 @@ simultaneous or causal.
 
 ### Requirement: Whole Meta-Series Visibility and Own Data
 
-Each meta-series SHALL have one public legend entry and `show` state controlling
-all its groups, edges, highlights and own markers, without hiding sources or
-changing data, matching or navigation. A group MAY carry host-supplied
-`valuation_time`, marker axis/value, and named numeric data/units. Missing
-values SHALL stay missing; invalid numbers/units/axes SHALL fail atomically.
-The renderer SHALL NOT infer valuation or label the marker as known broker
-valuation.
+One legend entry and `show` SHALL control the whole meta-series without changing
+sources or navigation. Groups MAY carry host-supplied valuation times, marker
+axes/values and numeric data with descriptive unit labels. Missing values SHALL
+stay missing; malformed data or unsupported axes SHALL fail atomically. Units
+SHALL NOT be financially interpreted; broker valuation SHALL NOT be inferred.
 
 #### Scenario: Hide and show a meta-series with many groups
 - **WHEN** a meta-series containing multiple groups is hidden through its legend or `show` and then shown again
@@ -44,6 +42,11 @@ valuation.
 - **WHEN** a host publishes groups with distinct valuation-time markers and named values/units, including one missing value
 - **THEN** each group retains its own supplied time/data and the missing value is not converted to zero
 - **AND** the chart neither infers the broker's valuation time nor moves source observations to the marker.
+
+#### Scenario: Preserve descriptive unit labels without interpretation
+- **WHEN** a host supplies optional unit labels for its numeric fields
+- **THEN** labels are accepted as non-empty strings whose mapping keys name supplied fields, without a unit allowlist or dimensional checks
+- **AND** missing units stay unspecified and links use resolved numerical coordinates and assigned axes without unit conversion or normalization.
 
 #### Scenario: Keep meta-series independent
 - **WHEN** a chart has multiple meta-series and the host hides one
@@ -72,6 +75,25 @@ values, array length and screen proximity SHALL NOT establish identity.
 - **WHEN** a well-formed group references a record that is not in its current series binding
 - **THEN** the host can inspect that member and its unresolved status
 - **AND** no unrelated record replaces it.
+
+### Requirement: Host-Supplied Identity Bindings Above Series Registration
+
+Record bindings SHALL extend existing chart series registration, not require
+record-ID fields in every source renderer. Hosts SHALL supply ordered IDs unique
+within each participating source binding before publishing associations that
+reference them. Series and record references SHALL use host-known stable IDs,
+not opaque handles requiring retrieval from the chart. Unbound ordinary series
+SHALL remain usable without association participation.
+
+#### Scenario: Publish sources and associations from one host preparation
+- **WHEN** a host prepares source data, series IDs, ordered record IDs and association definitions before constructing the chart
+- **THEN** it can register sources, bind their IDs and publish associations without retrieving generated registration handles
+- **AND** identical-time or identical-payload records remain distinct through their supplied IDs.
+
+#### Scenario: Keep identity separate from renderer data
+- **WHEN** a source series participates in associations
+- **THEN** the chart binding maps its supplied record IDs to source rows while its renderer retains its numerical data contract
+- **AND** renderer/adapter anchor and mutation hooks provide resolution and invalidation without requiring embedded record-ID arrays.
 
 ### Requirement: Data Mutation Invalidation and Explicit Rebinding
 

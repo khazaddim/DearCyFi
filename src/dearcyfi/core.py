@@ -25,6 +25,28 @@ from ._drawing_history import DrawingChange, DrawingHistory
 _ACTIVE_CHARTS = {}
 _DRAWING_CLIPBOARD = {}
 _PASTE_COUNTS = {}
+_DIAG_COLORS = {
+    "extents": (100, 255, 180, 80),
+    "overlaps": (255, 60, 60, 160),
+    "date_context": (255, 190, 40, 180),
+}
+_DIAG_BIT_HEIGHT = 8.0
+_DIAG_BIT_GAP = 4.0
+
+
+class _DiagnosticAxisHandler(dcg.CustomHandler):
+    def __init__(self, context, chart):
+        super().__init__(context)
+        self.chart = chart
+
+    def check_can_bind(self, item):
+        return isinstance(item, dcg.PlotAxisConfig)
+
+    def check_status(self, item):
+        return self.chart._label_overlap_debug or self.chart._date_context_debug
+
+    def run(self, item):
+        self.chart._refresh_diag_display()
 
 
 def _generate_sample_bar_data(num_bars, y_min, y_max, x_min, x_max):
@@ -326,6 +348,11 @@ class DearCyFi(dcg.Plot):
         self._diag_extents_series = None
         self._diag_overlaps_series = None
         self._diag_date_context_series = None
+        self._diag_layer = None
+        self._diag_styles = {}
+        self._diag_x = {}
+        self._diag_rects = {}
+        self._diag_display_key = None
         self.date_context_max_gap_px: float = 280.0
         self.date_context_min_spacing_px: float = 160.0
         self._vectorized_collapse: bool = True
@@ -337,6 +364,7 @@ class DearCyFi(dcg.Plot):
         self.X1.label = "Date"
         self.X1.scale = dcg.AxisScale.TIME
         self.Y1.label = "Price ($)"
+        self.Y1.handlers += [_DiagnosticAxisHandler(context, self)]
 
         if not _snapshot_staging:
             self.handlers += [
@@ -501,15 +529,18 @@ class DearCyFi(dcg.Plot):
         )
         self._add_context_menu_tooltip(
             "date_labels",
-            "Add sparse date context to the chart's existing x-axis labels.",
+            "Adds missing date context to existing X-axis labels when there are large gaps between date labels.\n"
+            "It does not add ticks or mark candles; it may do nothing if the dates are already clear.",
         )
         self._add_context_menu_tooltip(
             "date_debug",
-            "Show the date-context label diagnostic overlay.",
+            "Shows yellow bottom pulses where Date Context Labels added date context.\n"
+            "No pulses means no labels were repaired at the current zoom.",
         )
         self._add_context_menu_tooltip(
             "overlap",
-            "Show detected x-axis label extents and overlaps.",
+            "Shows green bottom traces for the horizontal space occupied by minor X-axis labels.\n"
+            "Red marks where adjacent labels overlap; none means no overlap was detected.",
         )
         self._sync_context_menu_state()
 
@@ -520,7 +551,7 @@ class DearCyFi(dcg.Plot):
             target=target,
             parent=self.parent,
         ) as tooltip:
-            dcg.Text(self.context, value=message)
+            dcg.Text(self.context, value=message, wrap=340)
         self._context_menu_tooltips[item_name] = tooltip
 
     # DearCyGui only forwards required positional callback arguments.
@@ -2191,10 +2222,11 @@ class DearCyFi(dcg.Plot):
             self._ensure_diag_series()
         if self._diag_extents_series is not None:
             self._diag_extents_series.show = value
+            self._publish_diag("extents", rebuild=True)
         if self._diag_overlaps_series is not None:
             self._diag_overlaps_series.show = value
-        # Trigger a resize callback so diagnostic data is computed immediately
-        self.X1.fit()
+            self._publish_diag("overlaps", rebuild=True)
+        self._refresh_diag_x()
         self._sync_context_menu_state()
 
     @property
@@ -2221,7 +2253,8 @@ class DearCyFi(dcg.Plot):
             self._ensure_diag_series()
         if self._diag_date_context_series is not None:
             self._diag_date_context_series.show = value
-        self.X1.fit()
+            self._publish_diag("date_context", rebuild=True)
+        self._refresh_diag_x()
         self._sync_context_menu_state()
 
     def _format_debug_text(self) -> str:
@@ -2295,65 +2328,140 @@ class DearCyFi(dcg.Plot):
         return overlaps
 
     def _ensure_diag_series(self) -> None:
-        """Lazily create the diagnostic PlotDigital series and configure Y2."""
-        if (
-            self._diag_extents_series is not None
-            and self._diag_overlaps_series is not None
-            and self._diag_date_context_series is not None
-        ):
-            return
-        # Configure Y2 as a fixed 0-1 axis with no visible chrome
-        self.Y2.constraint_min = 0.0
-        self.Y2.constraint_max = 1.0
-        self.Y2.lock_min = True
-        self.Y2.lock_max = True
-        self.Y2.no_tick_labels = True
-        self.Y2.no_tick_marks = True
-        self.Y2.no_gridlines = True
-        self.Y2.no_label = True
-        self.Y2.no_side_switch = True
-        self.Y2.no_highlight = True
-        self.Y2.no_menus = True
-        self.Y2.enabled = True
-
-        y2_axes = (dcg.Axis.X1, dcg.Axis.Y2)
+        """Lazily create passive digital flags ahead of application plot items."""
+        axes = (dcg.Axis.X1, dcg.Axis.Y1)
         empty_x = np.array([], dtype=np.float64)
         empty_y = np.array([], dtype=np.float64)
-        with self:
-            if self._diag_extents_series is None:
-                self._diag_extents_series = dcg.PlotDigital(
-                    self.context,
-                    X=empty_x,
-                    Y=empty_y,
-                    label="##diag_extents",
-                    axes=y2_axes,
-                    no_legend=True,
-                    theme=dcg.ThemeColorImPlot(self.context, fill=(100, 255, 180, 80)),
-                )
-            if self._diag_overlaps_series is None:
-                self._diag_overlaps_series = dcg.PlotDigital(
-                    self.context,
-                    X=empty_x,
-                    Y=empty_y,
-                    label="##diag_overlaps",
-                    axes=y2_axes,
-                    no_legend=True,
-                    theme=dcg.ThemeColorImPlot(self.context, fill=(255, 60, 60, 160)),
-                )
-            if self._diag_date_context_series is None:
-                self._diag_date_context_series = dcg.PlotDigital(
-                    self.context,
-                    X=empty_x,
-                    Y=empty_y,
-                    label="##diag_date_context_labels",
-                    axes=y2_axes,
-                    no_legend=True,
-                    theme=dcg.ThemeColorImPlot(self.context, fill=(255, 190, 40, 180)),
-                )
+        first_plot_item = next((child for child in self.children if isinstance(child, dcg.plotElement)), None)
+        for name, label, enabled in (
+            ("extents", "##diag_extents", self._label_overlap_debug),
+            ("overlaps", "##diag_overlaps", self._label_overlap_debug),
+            ("date_context", "##diag_date_context_labels", self._date_context_debug),
+        ):
+            attr = f"_diag_{name}_series"
+            if getattr(self, attr) is not None:
+                continue
+            style = dcg.ThemeStyleImPlot(self.context, line_weight=1, digital_bit_height=0,
+                                         digital_bit_gap=0, no_scaling=True, no_rounding=True)
+            theme = dcg.ThemeList(self.context)
+            dcg.ThemeColorImPlot(self.context, parent=theme, fill=_DIAG_COLORS[name])
+            style.parent = theme
+            series = dcg.PlotDigital(self.context, parent=self, X=empty_x, Y=empty_y, label=label,
+                                     axes=axes, no_legend=True, ignore_fit=True, theme=theme, show=enabled)
+            if first_plot_item is not None:
+                series.attach_before(first_plot_item)
+            setattr(self, attr, series)
+            self._diag_styles[name] = style
+            self._diag_x[name] = ()
+        if self._diag_layer is None:
+            self._diag_layer = dcg.DrawInPlot(self.context, parent=self, axes=axes,
+                                              no_legend=True, ignore_fit=True, show=False)
+            if first_plot_item is not None:
+                self._diag_layer.attach_before(first_plot_item)
+        self._refresh_diag_display()
 
-        self._diag_extents_series.show = self._label_overlap_debug
-        self._diag_overlaps_series.show = self._label_overlap_debug
-        self._diag_date_context_series.show = self._date_context_debug
+    def _diag_y_range(self, info=None):
+        axis = self.Y1
+        if not axis.enabled:
+            return None
+        bounds = (float(axis.min), float(axis.max))
+        if not axis.state.visible and not axis.no_initial_fit and bounds == (0.0, 1.0) and info is not None:
+            bounds = (float(info[0]), float(info[1]))
+        if not all(math.isfinite(value) for value in bounds) or bounds[0] >= bounds[1]:
+            return None
+        if not axis.state.visible and not axis.no_initial_fit and bounds == (0.0, 1.0):
+            return None
+        if axis.scale == dcg.AxisScale.LOG10 and bounds[0] <= 0:
+            return None
+        return bounds
+
+    def _refresh_diag_display(self, y_info=None) -> None:
+        if not self._diag_styles:
+            return
+        bounds = self._diag_y_range(y_info)
+        height = float(self.state.content_region_avail[1])
+        if not math.isfinite(height) or height <= 0:
+            height = 0.0
+        key = (bounds, self.Y1.scale, self.Y1.invert, height)
+        if key == self._diag_display_key:
+            return
+        self._diag_display_key = key
+        offsets = self._diag_offsets()
+        for name, style in self._diag_styles.items():
+            # PlotDigital interprets Y as a multiplier of this pixel height, not
+            # as price data. Stack diagnostics in compact lanes and cancel the
+            # final offset so application digital series stay unaffected.
+            style.digital_bit_height = 0.0 if self.Y1.invert else _DIAG_BIT_HEIGHT
+            style.digital_bit_gap = 0.0 if self.Y1.invert else (
+                -offsets[name] - _DIAG_BIT_HEIGHT if name == next(reversed(offsets), None) else _DIAG_BIT_GAP
+            )
+            self._publish_diag(name)
+        self._position_diag_layer()
+
+    def _diag_offsets(self):
+        offsets = {}
+        offset = 0.0
+        for name in _DIAG_COLORS:
+            enabled = self._date_context_debug if name == "date_context" else self._label_overlap_debug
+            if enabled and len(self._diag_x.get(name, ())) > 1:
+                offsets[name] = offset
+                offset += _DIAG_BIT_HEIGHT + _DIAG_BIT_GAP
+        return offsets
+
+    def _publish_diag(self, name, *, rebuild=False) -> None:
+        series = getattr(self, f"_diag_{name}_series")
+        enabled = self._date_context_debug if name == "date_context" else self._label_overlap_debug
+        x = self._diag_x.get(name, ()) if enabled and self._diag_display_key is not None and self._diag_display_key[0] is not None else ()
+        series.X = np.asarray(x, dtype=np.float64)
+        fraction = 0.65 if name == "date_context" else 1.0
+        series.Y = np.tile((fraction, 0.0), len(x) // 2)
+        if rebuild and self._diag_layer is not None:
+            for rect in self._diag_rects.get(name, ()):
+                rect.delete_item()
+            self._diag_rects[name] = [
+                dcg.DrawRect(self.context, parent=self._diag_layer, pmin=(x[i], 0), pmax=(x[i + 1], 1),
+                             color=0, fill=_DIAG_COLORS[name], thickness=0)
+                for i in range(0, len(x), 2)
+            ]
+            if self._diag_layer.children:
+                ordered = [rect for key in _DIAG_COLORS for rect in self._diag_rects.get(key, ())]
+                self._diag_layer.children = ordered
+            self._diag_display_key = None
+            self._refresh_diag_display()
+            self._position_diag_layer()
+
+    def _position_diag_layer(self) -> None:
+        if self._diag_layer is None:
+            return
+        key = self._diag_display_key
+        self._diag_layer.show = bool(key is not None and key[0] is not None and key[2] and key[3] > 0
+                                     and (self._label_overlap_debug or self._date_context_debug))
+        if not self._diag_layer.show:
+            return
+        bounds = key[0]
+        offsets = self._diag_offsets()
+        for name, rects in self._diag_rects.items():
+            if name not in offsets:
+                continue
+            pixels = _DIAG_BIT_HEIGHT * (0.65 if name == "date_context" else 1.0)
+            bottom = self._diag_y_fraction(bounds, offsets[name] / key[3])
+            top = self._diag_y_fraction(bounds, (offsets[name] + pixels) / key[3])
+            for rect in rects:
+                rect.pmin = (rect.pmin[0], bottom)
+                rect.pmax = (rect.pmax[0], top)
+
+    def _diag_y_fraction(self, bounds, fraction):
+        lo, hi = bounds
+        if self.Y1.scale == dcg.AxisScale.LOG10:
+            return 10.0 ** (math.log10(hi) - fraction * (math.log10(hi) - math.log10(lo)))
+        if self.Y1.scale == dcg.AxisScale.SYMLOG:
+            lo_scale, hi_scale = 2 * math.asinh(lo / 2), 2 * math.asinh(hi / 2)
+            return 2 * math.sinh((hi_scale - fraction * (hi_scale - lo_scale)) / 2)
+        return hi - fraction * (hi - lo)
+
+    def _refresh_diag_x(self) -> None:
+        if self._last_axis_resize_info is not None:
+            self.axes_resize_callback(None, None, [self._last_axis_resize_info])
 
     def get_time_format_config(self) -> dict[str, object]:
         return {
@@ -2812,6 +2920,7 @@ class DearCyFi(dcg.Plot):
         for series in getattr(self, "_quote_composites", ()):
             series._update_glyphs()
         x_axis_info = data[0]
+        y_axis_info = data[1] if len(data) > 1 else None
         min_time = float(x_axis_info[0])
         max_time = float(x_axis_info[1])
         scaling_factor = float(x_axis_info[2]) if len(x_axis_info) >= 3 else None
@@ -2951,6 +3060,8 @@ class DearCyFi(dcg.Plot):
         labels = []
         coords = []
         majors = []
+        extent_labels = []
+        extent_coords = []
         # Convert grouped per-position labels into the final axis arrays.
         # A single x-position may carry both rows: upper major row first, then
         # lower minor row on the next line.
@@ -2973,6 +3084,9 @@ class DearCyFi(dcg.Plot):
             labels.append(label)
             coords.append(float(entry["pos"]))
             majors.append(bool(major_label is not None))
+            if minor_label is not None:
+                extent_labels.append(str(minor_label))
+                extent_coords.append(float(entry["pos"]))
 
         self._apply_custom_x_labels(labels, coords, majors=majors, no_gridlines=False)
 
@@ -2981,42 +3095,37 @@ class DearCyFi(dcg.Plot):
         overlap_total_width = 0.0
         if self._label_overlap_debug and scaling_factor is not None and scaling_factor > 0:
             self._ensure_diag_series()
-            extents = self._compute_label_extents(labels, coords, majors, scaling_factor)
+            extents = self._compute_label_extents(extent_labels, extent_coords, [False] * len(extent_labels),
+                                                  scaling_factor)
             overlaps = self._detect_label_overlaps(extents)
             overlap_count = len(overlaps)
             overlap_total_width = sum(oe - os for os, oe, _, _ in overlaps)
 
             # Build extents step-function arrays for all labels
             ext_x_parts: list[float] = []
-            ext_y_parts: list[float] = []
             for xs, xe, _is_major in extents:
                 ext_x_parts.extend([xs, xe])
-                ext_y_parts.extend([1.0, 0.0])
-
-            self._diag_extents_series.X = np.array(ext_x_parts, dtype=np.float64)
-            self._diag_extents_series.Y = np.array(ext_y_parts, dtype=np.float64)
+            self._diag_x["extents"] = tuple(ext_x_parts)
 
             # Build overlaps step-function arrays
             ovl_x_parts: list[float] = []
-            ovl_y_parts: list[float] = []
             for os, oe, _, _ in overlaps:
                 ovl_x_parts.extend([os, oe])
-                ovl_y_parts.extend([1.0, 0.0])
-
-            self._diag_overlaps_series.X = np.array(ovl_x_parts, dtype=np.float64)
-            self._diag_overlaps_series.Y = np.array(ovl_y_parts, dtype=np.float64)
+            self._diag_x["overlaps"] = tuple(ovl_x_parts)
+            self._publish_diag("extents", rebuild=True)
+            self._publish_diag("overlaps", rebuild=True)
 
         if self._date_context_debug and scaling_factor is not None and scaling_factor > 0:
             self._ensure_diag_series()
             pulse_half_width = scaling_factor * 2.0
             tick_x_parts: list[float] = []
-            tick_y_parts: list[float] = []
             for x in date_context_positions:
                 tick_x_parts.extend([x - pulse_half_width, x + pulse_half_width])
-                tick_y_parts.extend([0.65, 0.0])
+            self._diag_x["date_context"] = tuple(tick_x_parts)
+            self._publish_diag("date_context", rebuild=True)
 
-            self._diag_date_context_series.X = np.array(tick_x_parts, dtype=np.float64)
-            self._diag_date_context_series.Y = np.array(tick_y_parts, dtype=np.float64)
+        if self._label_overlap_debug or self._date_context_debug:
+            self._refresh_diag_display(y_axis_info)
 
         # Update tick counts for debug overlay
         n_l0 = sum(1 for t in ticks if t.level == 0)

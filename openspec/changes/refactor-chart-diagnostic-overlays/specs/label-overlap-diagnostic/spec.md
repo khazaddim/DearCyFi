@@ -37,11 +37,9 @@ SHALL NOT reserve or modify Y2/Y3 or change Y1's price range.
 
 ### Requirement: Bottom-Anchored Passive Diagnostic Flags
 
-Label-overlap and date-context flags SHALL stay bottom-anchored in the visible
-plot and SHALL NOT change Y1/Y2/Y3 presentation or fitting. They SHALL retain
-their distinct colors and configured fractions: extents/overlaps span the
-visible height; date-context pulses use 0.65. Y1 range, scale and inversion
-SHALL affect only flag coordinates, not application data or axis settings.
+Label-overlap and date-context flags SHALL stay bottom-anchored, compact and
+passive. They SHALL keep distinct colors and lanes without changing Y1/Y2/Y3
+presentation or fitting. Extents/overlaps use an 8-pixel bit; pulses use 0.65.
 
 #### Scenario: Keep Y2 and Y3 available
 - **WHEN** application series occupy Y2 and Y3 and either diagnostic is enabled
@@ -55,8 +53,13 @@ SHALL affect only flag coordinates, not application data or axis settings.
 
 #### Scenario: Follow Y1 range and inversion without moving the anchor
 - **WHEN** Y1 pans, zooms, inverts, changes between linear and logarithmic scales, or the viewport resizes
-- **THEN** flags stay anchored at the visible bottom and retain their relative heights
+- **THEN** flags stay anchored at the visible bottom and retain their compact pixel heights
 - **AND** no price-coordinate movement or Y2/Y3 axis mutation is introduced
+
+#### Scenario: Distinguish signals without covering data
+- **WHEN** extents, overlaps and date-context pulses are visible together
+- **THEN** each signal occupies a distinct compact bottom lane
+- **AND** the middle of the plot stays unobscured by diagnostics
 
 #### Scenario: Keep diagnostics transient and passive
 - **WHEN** diagnostics are visible during chart input or snapshot save/open
