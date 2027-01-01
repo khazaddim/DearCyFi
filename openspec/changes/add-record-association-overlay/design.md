@@ -85,6 +85,26 @@ positional click immediately through a current binding, asks for candidate group
 IDs, and chooses or presents a choice. Direct group-ID selection resolves
 coincident records without needing each to have a distinct mouse hit.
 
+### Overlap-aware source tooltip and datum inspection
+
+The association view's host must make same-interval revisions and coincident
+records discoverable, not rely on the frontmost native hit target. A candle
+body/wick tooltip identifies the directly hit record and lists same-source
+interval candidates with exact IDs, source bounds, receipt/revision metadata and
+raw values. Distinct early/late records and identical-payload repeats remain
+separate. Geometric overlap is reported separately from interval membership;
+neither establishes identity or association membership.
+
+A click resolves the existing positional `DatumClickEvent` through the current
+binding, then presents exact record candidates in the inspector. Do not silently
+choose latest/first/nearest. The host may retrieve group candidates for a chosen
+record and present a separate group choice. Candidate discovery is host/source
+inspection work, not a new hit target on passive relationship edges or a change
+to the core datum-click payload. Hiding a source closes its tooltip; disabled
+axes and invalidated bindings prevent stale candidate selection. Preserve
+normal drawing-tool gesture arbitration and all original coordinates. Review
+this interaction in the standalone mockup before production integration.
+
 ### Host preparation and deferred notebook adoption
 
 Record bindings extend the existing chart registration layer; they are not a
@@ -324,6 +344,59 @@ Y axes; include a real-gap fixture for native projection. Keep source
 coordinates unchanged and avoid implying that an association is simultaneity
 or broker valuation evidence. Document the command and reviewed visual choices
 before wiring the production renderer; compare the rendered demo to the mockup.
+
+### First-pass standalone mockup
+
+`record_association_mockup.py` uses only DearCyGui and synthetic records; no
+production renderer, provider or notebook changes. Run from the checkout:
+
+```powershell
+.\.venv-dcg\Scripts\python.exe record_association_mockup.py
+.\.venv-dcg\Scripts\python.exe record_association_mockup.py --smoke --screenshot record-association-first-pass.png
+.\.venv-dcg\Scripts\python.exe record_association_mockup.py --smoke --close-up --screenshot record-association-close-up.png
+```
+
+First-pass styling uses plain group-colored cross-axis links, hollow member rings,
+candle-body outlines and elongated valuation segments centered at a decorative
+Y1 coordinate. Tick length is adjustable in Y1 data units; it is not bottom-bound
+or a numerical interval. All groups display; exact group selection only emphasizes
+one. Controls expose missing/stale/hidden members, Greek midpoint availability,
+whole-meta-series visibility, ID labels and a removable 120-second real gap.
+Native legend visibility is explicitly gated for separate axis-bound highlight
+layers; the frame handler changes visibility only, not connector coordinates.
+This prototype does not establish production binding/persistence acceptance.
+Task 1.4 remains pending until owner review settles the visual choices.
+The chart now has a **Controls and information** button opening a separate native
+viewport, as in the desktop quote demo. All controls and record diagnostics live
+there; closing/hiding it preserves settings for reopening. The chart fills the
+remaining main-window space. Use `--controls-screenshot <path.png>` with `--smoke`
+to capture the secondary window alongside `--screenshot` for the chart.
+
+### V2 timing-region experiment
+
+`record_association_mockup_v2.py` preserves V1 and reuses its synthetic records,
+delta candle and separate controls window. It replaces finite ticks with
+translucent full-height timing windows behind the sources and dotted center
+lines. Width (source seconds), opacity, band visibility and guide visibility are
+interactive. Windows are explicit symmetric fixture inputs around group times,
+not inferred uncertainty or measured broker valuation. Both endpoints follow
+the same mockup gap projection as the center; source records do not move.
+
+```powershell
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v2.py --close-up
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v2.py --smoke --close-up --screenshot record-association-v2.png --controls-screenshot record-association-v2-controls.png
+```
+
+Unlike the earlier digital-trace experiment, this uses `DrawRect`/`DrawLine`
+inside a non-fitting, non-legend background `DrawInPlot`, with a native dotted
+pattern in screen space. Whole-meta-series hiding gates bands and guides.
+No native full-height rectangle mode exists in the inspected drawing API: this
+prototype uses a synchronous plot handler to refresh only band/guide Y extents
+when Y1 limits change. They can lag a Y gesture by one frame. Association
+connectors retain native projection and unchanged item identities. No infinities,
+huge-coordinate approximations or DearCyGui modifications are used. Callback-free,
+first-frame full-height shading would need a separate native capability decision;
+this experiment does not relax production acceptance or complete task 1.4.
 
 ### 6. Portable desktop fixture, not a notebook or provider loader
 

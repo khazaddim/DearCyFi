@@ -42,6 +42,35 @@ Links SHALL mean selected together, not simultaneity, broker valuation or finali
 - **THEN** all its edges, highlights and own markers disappear together while surrounding quote/candle/analytics sources remain visible
 - **AND** showing it again restores all its published groups without changing their exact identities or data.
 
+### Requirement: Overlap-Aware Tooltip and Datum Inspection
+
+The association view SHALL expose overlapping source records through hover and
+click inspection, including same-interval candle revisions with distinct or
+identical payloads. Tooltips SHALL disclose multiplicity; clicks SHALL offer
+exact record-ID choices with values, receipt/revision metadata and group
+candidates. Candidate discovery SHALL preserve current bindings, source
+visibility and normal datum/tool ownership without offsets or inferred identity.
+
+#### Scenario: Hover early, late and repeated candle revisions
+- **WHEN** the user hovers a visible candle body or wick in an interval containing multiple published revisions
+- **THEN** the tooltip reports the interval's record count and lists their exact IDs, source interval, receipt times, revision metadata and raw values
+- **AND** the directly hit record is distinguished from other same-interval candidates; an identical-payload repeat remains a separate record rather than being deduplicated.
+
+#### Scenario: Click an exactly coincident candle
+- **WHEN** a datum click hits one of two coincident candle revisions with distinct record IDs
+- **THEN** the host resolves the existing positional datum-click payload against the current binding and offers the interval's exact record candidates in the inspector
+- **AND** it does not silently choose the first, latest or nearest revision; choosing a record shows its own data and group candidates, with a separate group choice when membership is ambiguous.
+
+#### Scenario: Distinguish interval revisions from geometric overlap
+- **WHEN** records share a rendered location or interval time
+- **THEN** candidate entries retain their series IDs and record IDs and distinguish same-source interval revisions from other geometrically overlapping records
+- **AND** shared timestamps, projected coordinates or equal values do not establish identity or association membership, and glyphs remain at their original coordinates.
+
+#### Scenario: Hide, replace or reorder hovered and inspected data
+- **WHEN** the source is legend-hidden, its axis is disabled, or its binding is invalidated by replacement or reorder
+- **THEN** its tooltip is closed and pending candidate choices cannot select replacement rows through old IDs
+- **AND** inspection reports unavailable or stale records without revealing hidden data, changing navigation or intercepting drawing-tool gestures.
+
 ### Requirement: Synthetic Asynchronous and Revision Association Cases
 
 The fixture SHALL supply quote/candle and revision groups, nearby unused records,

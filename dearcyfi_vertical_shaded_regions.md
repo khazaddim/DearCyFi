@@ -1,6 +1,7 @@
 # Future feature: vertical shaded chart regions
 
-Status: idea recorded; not implemented or approved.
+Status: idea recorded; no production feature implemented or approved. A standalone
+association mockup experiment is available in `record_association_mockup_v2.py`.
 
 The chart diagnostic experiment accidentally made native `PlotDigital` flags
 span the full plot height. The user observed that this could be useful as a
@@ -23,3 +24,14 @@ Possible future behavior:
   deliberate sizing and layering instead of misusing native `PlotDigital`
   bit height. Native digital items are screen-pixel traces, not a general
   full-height shading API.
+
+## Standalone association experiment
+
+Run `.\.venv-dcg\Scripts\python.exe record_association_mockup_v2.py --close-up`.
+The experiment uses drawing rectangles for timing bands and native dotted line
+patterns for their centers, with adjustable width/opacity in a separate controls
+window. It retains V1 for comparison. A synchronous plot handler updates band
+and guide Y extents after drawing for the next frame, so Y gestures can show
+one-frame shading lag. It does not use `PlotDigital`, modify DearCyGui or claim
+callback-free native full-height drawing. Association connector projection stays
+native; the experiment is not production implementation or acceptance.
