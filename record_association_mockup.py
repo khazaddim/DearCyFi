@@ -99,6 +99,11 @@ class ControlsWindow:
 
 
 class Mockup:
+    records = RECORDS
+    groups = GROUPS
+    candle_values = CANDLE_VALUES
+    candle_half_width = 2
+
     def __init__(self, context):
         self.context = context
         self.collapsed = False
@@ -144,7 +149,7 @@ class Mockup:
                 dcg.Button(context, label="Overview", callback=lambda *_: self.view(False))
                 dcg.Button(context, label="Close-up", callback=lambda *_: self.view(True))
                 dcg.Button(context, label="Hide controls", callback=self.controls.hide)
-            self.group_control = dcg.Combo(context, label="Inspect exact group", items=["None", *GROUPS],
+            self.group_control = dcg.Combo(context, label="Inspect exact group", items=["None", *self.groups],
                                            value="None", callback=self.select)
             dcg.Button(context, label="Clear emphasis", callback=lambda *_: self.select(None, None, "None"))
             self.length_control = dcg.Slider(context, label="Tick length (Y1 units)", min_value=.05, max_value=1.5,
@@ -169,9 +174,9 @@ class Mockup:
         return source_time - 120 if self.collapsed and source_time >= 180 else source_time
 
     def available(self, rid):
-        if rid not in RECORDS:
+        if rid not in self.records:
             return "missing record"
-        axis = RECORDS[rid][2]
+        axis = self.records[rid][2]
         if axis == 1 and self.hidden_source:
             return "hidden source"
         if axis == 0 and self.stale:
@@ -208,7 +213,7 @@ class Mockup:
         for source in self.sources:
             source.children = []
         self.sources[1].show = not self.hidden_source
-        for rid, (time, y, axis, kind) in RECORDS.items():
+        for rid, (time, y, axis, kind) in self.records.items():
             if rid == "greek-mid" and not self.midpoint:
                 continue
             x = self.x(time)
@@ -216,15 +221,19 @@ class Mockup:
                 if kind == "quote":
                     dcg.DrawLine(self.context, p1=(x, y-.04), p2=(x, y+.04), color=COLORS[axis], thickness=-2)
                 elif kind == "candle":
-                    opening, high, low, close = CANDLE_VALUES.get(rid, (y-.12, y+.4, y-.35, y))
+                    opening, high, low, close = self.candle_values.get(rid, (y-.12, y+.4, y-.35, y))
                     dcg.DrawLine(self.context, p1=(x, low), p2=(x, high), color=COLORS[axis], thickness=-1)
-                    dcg.DrawRect(self.context, pmin=(x-2, min(opening, close)), pmax=(x+2, max(opening, close)),
+                    dcg.DrawRect(self.context, pmin=(x-self.candle_half_width, min(opening, close)), pmax=(x+self.candle_half_width, max(opening, close)),
                                  color=COLORS[axis], fill=COLORS[axis])
                 else:
-                    dcg.DrawCircle(self.context, center=(x, y), radius=-4, color=COLORS[axis], fill=COLORS[axis])
+                    # Anchor in data space; draw the marker in screen pixels.
+                    with dcg.DrawingScale(self.context, origin=(x, y), no_parent_scaling=True,
+                                          no_global_scaling=True):
+                        dcg.DrawCircle(self.context, center=(0, 0), radius=-3,
+                                       color=COLORS[axis], fill=COLORS[axis], thickness=-1)
         diagnostics = []
         with self.meta:
-            for index, (gid, (members, edges, time)) in enumerate(GROUPS.items()):
+            for index, (gid, (members, edges, time)) in enumerate(self.groups.items()):
                 color = COLORS[index % len(COLORS)]
                 emphasized = gid == self.inspected
                 tick = dcg.DrawLine(self.context, p1=(self.x(time), 2.25-self.length/2),
@@ -233,32 +242,32 @@ class Mockup:
                 self.ticks.append(tick)
                 for rid in members:
                     reason = self.available(rid)
-                    details = f"; supplied O/H/L/C={CANDLE_VALUES[rid]}" if rid in CANDLE_VALUES else ""
+                    details = f"; supplied O/H/L/C={self.candle_values[rid]}" if rid in self.candle_values else ""
                     diagnostics.append(f"{gid}/{rid}: {reason}{details}")
                     if reason != "resolved":
                         continue
-                    time, y, axis, kind = RECORDS[rid]
+                    time, y, axis, kind = self.records[rid]
                     with dcg.DrawingList(self.context, parent=self.highlight_layers[axis]) as owner:
                         dcg.DrawCircle(self.context, center=(self.x(time), y), radius=-(9 if emphasized else 6),
                                        color=color, thickness=-2)
                         if kind == "candle":
-                            opening, _, _, close = CANDLE_VALUES.get(rid, (y-.12, y+.4, y-.35, y))
-                            dcg.DrawRect(self.context, pmin=(self.x(time)-2, min(opening, close)),
-                                         pmax=(self.x(time)+2, max(opening, close)), color=color, thickness=-2)
+                            opening, _, _, close = self.candle_values.get(rid, (y-.12, y+.4, y-.35, y))
+                            dcg.DrawRect(self.context, pmin=(self.x(time)-self.candle_half_width, min(opening, close)),
+                                         pmax=(self.x(time)+self.candle_half_width, max(opening, close)), color=color, thickness=-2)
                         if self.labels:
                             dcg.DrawText(self.context, pos=(self.x(time), y), text=rid, color=color, size=-14)
                     self.decorations.append((owner, [rid]))
                 for left, right in edges:
                     if self.available(left) != "resolved" or self.available(right) != "resolved":
                         continue
-                    t1, y1, a1, _ = RECORDS[left]
-                    t2, y2, a2, _ = RECORDS[right]
+                    t1, y1, a1, _ = self.records[left]
+                    t2, y2, a2, _ = self.records[right]
                     link = dcg.DrawPlotLink(self.context, p1=(self.x(t1), y1), p2=(self.x(t2), y2),
                                             p1_axes=(dcg.Axis.X1, AXES[a1]), p2_axes=(dcg.Axis.X1, AXES[a2]),
                                             color=color, thickness_px=self.thickness+(1 if emphasized else 0))
                     self.links.append(link)
                     self.decorations.append((link, [left, right]))
-        selected = GROUPS if self.inspected == "None" else {self.inspected: GROUPS[self.inspected]}
+        selected = self.groups if self.inspected == "None" else {self.inspected: self.groups[self.inspected]}
         self.status.value = "\n".join(line for line in diagnostics if any(line.startswith(gid + "/") for gid in selected))
 
     def legend_click(self, *_):
@@ -269,8 +278,8 @@ class Mockup:
 
     def gate(self, *_):
         for item, members in self.decorations:
-            item.show = self.meta.show and self.meta.enabled and all(self.sources[RECORDS[rid][2]].show and self.sources[RECORDS[rid][2]].enabled
-                            and [self.plot.Y1, self.plot.Y2, self.plot.Y3][RECORDS[rid][2]].enabled for rid in members)
+            item.show = self.meta.show and self.meta.enabled and all(self.sources[self.records[rid][2]].show and self.sources[self.records[rid][2]].enabled
+                            and [self.plot.Y1, self.plot.Y2, self.plot.Y3][self.records[rid][2]].enabled for rid in members)
 
 
 def smoke(context, app):

@@ -21,7 +21,7 @@ from time import sleep
 
 import dearcygui as dcg
 
-from record_association_mockup import COLORS, GROUPS, Mockup as BaseMockup
+from record_association_mockup import COLORS, Mockup as BaseMockup
 
 
 class BandBounds(dcg.CustomHandler):
@@ -39,8 +39,10 @@ class BandBounds(dcg.CustomHandler):
 
 
 class Mockup(BaseMockup):
+    default_window_width = 6.0
+
     def __init__(self, context):
-        self.window_width = 6.0
+        self.window_width = self.default_window_width
         self.opacity = 28
         self.show_bands = True
         self.show_guides = True
@@ -86,7 +88,7 @@ class Mockup(BaseMockup):
         self.windows = []
         self.band_bounds = None
         with self.background:
-            for index, (gid, (_, _, source_time)) in enumerate(GROUPS.items()):
+            for index, (gid, (_, _, source_time)) in enumerate(self.groups.items()):
                 color = COLORS[index % len(COLORS)]
                 left = source_time - self.window_width/2
                 right = source_time + self.window_width/2

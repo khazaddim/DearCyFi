@@ -398,6 +398,43 @@ huge-coordinate approximations or DearCyGui modifications are used. Callback-fre
 first-frame full-height shading would need a separate native capability decision;
 this experiment does not relax production acceptance or complete task 1.4.
 
+### V3 clustered receipt-coordinate experiment
+
+`record_association_mockup_v3.py` uses minute-aligned host valuation centers at
+60, 120 and 300 synthetic seconds, default outer bands of +/-5 seconds and
+lighter dotted boundaries at +/-2 seconds. Synthetic quote receipts, candle
+revision receipts and analytics receipts/calculation times cluster around each
+center without being shifted to it. The delta example is retained near minute
+120. Some selected records intentionally lie outside +/-2 but inside +/-5;
+references visualize policy, not automatic eligibility or matching.
+
+This is explicitly a receipt-coordinate inspection view. The collector retains
+candle source interval timestamps and, when present, quote bid/ask source times;
+it is not correct to say all tastytrade records lack timestamps. Unknown broker
+valuation time is separate. V3 keeps candle interval bounds in inspection metadata
+while plotting received revisions at their receipt coordinates, including a
+changed revision and identical-payload repeat received at different times.
+These synthetic receipt offsets are illustrative, not measured capture latency.
+V3 candle bodies are now hollow by default, with a **Hollow candle bodies**
+checkbox in the separate controls window for comparison with filled bodies.
+Wicks, raw candle values, close anchors and group-colored association outlines
+are unchanged; this is mockup styling, not a new ordinary-series API.
+Standalone analytics points now use a 3-pixel radius inside a screen-space
+`DrawingScale`, anchored at their data coordinates. V1/V2/V3 share this correction;
+zoom no longer magnifies the filled point markers.
+The existing interval-coordinate V1/V2 examples remain available for comparison.
+
+```powershell
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v3.py
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v3.py --close-up
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v3.py --smoke --close-up --screenshot record-association-v3-close-up.png
+```
+
+V3 inherits V2's drawing bands, dotted patterns, separate controls and one-frame
+Y-shading limitation. It uses instance/class-owned fixtures without mutating
+V1/V2 module data. Its gap control remains a fixed mockup projection, not core
+primary-series collapse. No production adapter or notebook integration is added.
+
 ### 6. Portable desktop fixture, not a notebook or provider loader
 
 The notebook-launched viewer is an intended later consumer of these chart-owned
