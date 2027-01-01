@@ -90,6 +90,12 @@ SHALL remain usable without association participation.
 - **THEN** it can register sources, bind their IDs and publish associations without retrieving generated registration handles
 - **AND** identical-time or identical-payload records remain distinct through their supplied IDs.
 
+#### Scenario: Supply publication and series UUIDs with sequential row IDs
+- **WHEN** a host supplies one UUID for a dataset publication, one UUID per participating series and row IDs assigned once within each series
+- **THEN** exact references are scoped by dataset, series and row identity without requiring per-row UUIDs or embedded renderer IDs
+- **AND** repeated identical payloads retain distinct IDs; load timestamps and optional content hashes do not substitute for record identity
+- **AND** source mutations still require explicit rebinding, and current row positions do not regenerate existing identities.
+
 #### Scenario: Keep identity separate from renderer data
 - **WHEN** a source series participates in associations
 - **THEN** the chart binding maps its supplied record IDs to source rows while its renderer retains its numerical data contract

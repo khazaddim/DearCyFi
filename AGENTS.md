@@ -30,3 +30,4 @@ Use that skill before adapting `examples/DearCyFi_Demo/toy_data_browser.py` into
 When designing, implementing, reviewing, or testing a new or changed DearCyFi plot series (econometric, options, overlay, or other composite series built from DearCyGui drawing primitives), or fixing a series' legend toggle, tooltip, axis fit, Y-axis, or time-collapse behavior, use `.github/skills/custom-plot-series/SKILL.md`. Use `src/dearcyfi/econometric_series.py` as the reference implementation.
 
 When adding or changing chart snapshot kinds, the v1 codec, or transactional capture and restore, use the [chart persistence skill](.github/skills/chart-persistence/SKILL.md).
+When installing and verifying a prebuilt DearCyGui wheel in a consuming project environment, use `.github/skills/dearcygui-wheel-update/SKILL.md`; this does not rebuild DearCyGui.

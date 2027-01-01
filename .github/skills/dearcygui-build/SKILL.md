@@ -2,7 +2,6 @@
 name: dearcygui-build
 description: "Use when: building DearCyGui from source, rebuilding after editing .pyx/.pxd files, debugging build failures, running the demo/tests after a code change, or invoking Python against the freshly-built extension on this workspace. Covers the Cython + setuptools + CMake (SDL3) build pipeline and the Windows venv conventions used here."
 ---
-
 # DearCyGui Build Workflow
 
 Use this skill whenever you have edited any Cython source (`.pyx` or `.pxd`) under `dearcygui/` and need to recompile the extension, or when you need to run Python code that imports `dearcygui` after a change.
@@ -53,6 +52,26 @@ Pass to `pip install` via `--config-settings` or directly to `setup.py`. From [s
 - `--gcc-clang-compat` — extra GCC/Clang interop flags.
 
 Neither is needed on a stock MSVC setup.
+
+## Installing and Verifying an External Wheel
+
+Use the **consumer project's venv**, not the upstream build venv. First inspect the target interpreter and platform (for example, `python -c "import sys, sysconfig; print(sys.version); print(sysconfig.get_config_var('SOABI')); print(sysconfig.get_platform())"`). Select the wheel whose Python ABI and platform tags match that interpreter exactly; distinguish standard CPython wheels from free-threaded (`cp314t`) and PyPy wheels. Do not select by version number alone.
+
+Install only the selected wheel into that venv. Prefer `--no-deps` when the consumer environment's dependencies are already provisioned, so a DearCyGui update does not unexpectedly upgrade unrelated packages:
+
+```powershell
+C:\path\to\consumer\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps C:\path\to\matching\dearcygui-...whl
+```
+
+Then verify package metadata and the imported module location with that same interpreter:
+
+```powershell
+C:\path\to\consumer\.venv\Scripts\python.exe -c "import dearcygui, importlib.metadata as m; print(m.version('dearcygui')); print(dearcygui.__file__)"
+```
+
+Also probe the new public API or capability that motivated the update; metadata alone does not prove the extension exposes it. Run the supplied demo with the consumer venv's interpreter, without copying or editing the upstream demo. For visual/runtime changes, launch the actual GUI and verify the feature in the rendered view; a successful import or demo process startup alone is not visual acceptance. Close the demo normally where possible and report any environment/display limitation rather than claiming visual verification.
+
+Keep the installation scoped to the requested venv. Do not replace vendored or source-tree files, modify the upstream demo, or update another environment unless requested.
 
 ## Running Python After A Build
 

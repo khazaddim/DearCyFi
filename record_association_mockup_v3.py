@@ -4,6 +4,8 @@ All data are synthetic. Candle interval timestamps and quote source times can
 exist separately from receipts; broker valuation time remains unknown. Host
 valuation centers are minute-aligned. Bands default to +/-5 seconds, with dotted
 +/-2-second policy reference boundaries. These references do not enforce matching.
+The projected delta candle/midpoint share their option candle's X; their later
+calculation time is metadata, not a shifted candle coordinate.
 Run: .venv-dcg/Scripts/python.exe record_association_mockup_v3.py --close-up
 """
 import argparse
@@ -20,6 +22,8 @@ class Mockup(TimingMockup):
     hollow_bodies = True
     default_window_width = 10.0
     candle_half_width = .35
+    option_candle_x = 120.8
+    calculation_times = {"delta-candle": 122.4, "greek-mid": 122.4}
     records = {
         "q1": (59.1, 2.16, 0, "quote"), "q-unused": (66.0, 2.19, 0, "quote"),
         "c-early": (58.8, 500.8, 1, "candle"),
@@ -27,11 +31,11 @@ class Mockup(TimingMockup):
         "c-repeat": (63.4, 501.4, 1, "candle"),
         "a1": (60.7, .46, 2, "estimate"),
         "q2": (118.7, 2.34, 0, "quote"),
-        "option-candle": (120.8, 2.40, 0, "candle"),
+        "option-candle": (option_candle_x, 2.40, 0, "candle"),
         "c2": (119.3, 502.10, 1, "candle"),
         "a2": (121.2, .53, 2, "estimate"),
-        "delta-candle": (122.4, .50, 2, "candle"),
-        "greek-mid": (122.4, .51, 2, "midpoint"),
+        "delta-candle": (option_candle_x, .50, 2, "candle"),
+        "greek-mid": (option_candle_x, .51, 2, "midpoint"),
         "q3": (298.9, 2.26, 0, "quote"),
         "c3": (301.5, 501.7, 1, "candle"),
         "a3": (303.6, .49, 2, "estimate"),
@@ -68,13 +72,15 @@ class Mockup(TimingMockup):
             self.hollow_control = dcg.Checkbox(self.controls.context, before=self.group_control,
                 label="Hollow candle bodies", value=self.hollow_bodies,
                 callback=lambda s, t, v: self.change("hollow_bodies", v))
-            dcg.Button(self.controls.context, before=self.group_control, label="Delta receipt close-up",
+            dcg.Button(self.controls.context, before=self.group_control, label="Aligned delta candle close-up",
                        callback=self.delta_view)
             dcg.Text(self.controls.context, before=self.group_control,
                      value="RECEIPT VIEW: centers 60/120/300s; outer +/-5s; dashed boundaries +/-2s.")
             dcg.Text(self.controls.context, before=self.group_control,
+                     value="Delta candle/midpoint share option candle X; later calculation time is metadata.")
+            dcg.Text(self.controls.context, before=self.group_control,
                      value="Candle interval time is metadata, not X here. Broker valuation unknown.")
-        self.plot.X1.label = "Synthetic receipt / calculation time (seconds); host valuation centers minute-aligned"
+        self.plot.X1.label = "Synthetic receipt / source-aligned derived candle X (seconds); minute valuation centers"
         self.sources[0].label = "Option quotes / candles"
         self.sources[2].label = "Supplied delta / broker analytics"
 
@@ -103,13 +109,13 @@ class Mockup(TimingMockup):
                     item.fill = 0 if self.hollow_bodies else item.color
                     item.thickness = -1.5
         self.reference_lines = []
-        lo, hi = sorted((self.plot.Y1.min, self.plot.Y1.max))
+        lo, hi = self.band_bounds if self.band_bounds is not None else (0, 1)
         with self.background:
             for index, (_, (_, _, time)) in enumerate(self.groups.items()):
                 for boundary in (time-2, time+2):
                     self.reference_lines.append(dcg.DrawLine(self.context,
                         p1=(self.x(boundary), lo), p2=(self.x(boundary), hi),
-                        color=(*COLORS[index][:3], 100), thickness=-1, pattern=self.dotted))
+                        color=(*COLORS[index][:3], 100), thickness=-2, pattern=self.dashed))
         lines = []
         for gid, (members, _, center) in self.groups.items():
             if self.inspected != "None" and self.inspected != gid:
@@ -122,13 +128,20 @@ class Mockup(TimingMockup):
                 offset = receipt-center
                 zone = "within +/-2s" if abs(offset) <= 2 else "outside +/-2s"
                 interval = f"; source interval={self.intervals[rid]}" if rid in self.intervals else ""
-                lines.append(f"{gid}/{rid}: receipt/calculation={receipt:.1f}s; offset={offset:+.1f}s; {zone}{interval}; {self.available(rid)}")
+                if rid in self.calculation_times:
+                    timing = (f"source-candle aligned X={receipt:.1f}s; "
+                              f"calculation={self.calculation_times[rid]:.1f}s; source=option-candle")
+                else:
+                    timing = f"receipt/calculation={receipt:.1f}s"
+                lines.append(f"{gid}/{rid}: {timing}; plotted offset={offset:+.1f}s; {zone}{interval}; {self.available(rid)}")
         self.status.value = "\n".join(lines)
         self.gate()
 
     def update_band_bounds(self):
         super().update_band_bounds()
-        lo, hi = sorted((self.plot.Y1.min, self.plot.Y1.max))
+        if self.band_bounds is None:
+            return
+        lo, hi = self.band_bounds
         for line in getattr(self, "reference_lines", ()):
             if line.p1[1] != lo or line.p2[1] != hi:
                 line.p1 = (line.p1[0], lo)
@@ -163,6 +176,42 @@ def smoke(context, app):
     assert markers and all(item.no_parent_scaling and item.no_global_scaling for item in markers)
     assert all(item.children[0].radius == -3 for item in markers)
     assert all(dcg.color_as_int(item.fill) == 0 and item.thickness == -1.5 for item in bodies())
+    updates = app.band_updates
+    app.plot.Y1.configure(min=2.0, max=2.7, no_initial_fit=True)
+    frames()
+    assert app.band_updates == updates
+    assert all(band.pmin[1] < 2.0 and band.pmax[1] > 2.7 for band in app.bands)
+    app.plot.Y1.configure(min=20.0, max=21.0, no_initial_fit=True)
+    frames()
+    assert app.band_updates == updates + 1
+    assert all(band.pmin[1] < 20.0 and band.pmax[1] > 21.0 for band in app.bands)
+    # Expand substantially, then zoom in/out inside the accumulated extent.
+    previous = app.band_bounds
+    app.plot.Y1.configure(min=-30.0, max=40.0, no_initial_fit=True)
+    frames()
+    expanded, updates = app.band_bounds, app.band_updates
+    assert expanded[0] < previous[0] and expanded[1] > previous[1]
+    for lo, hi in [(1.9, 2.65), (2.2, 2.3), (-30.0, 40.0), (2.2, 2.3)]:
+        app.plot.Y1.configure(min=lo, max=hi, no_initial_fit=True)
+        frames()
+        assert app.band_bounds == expanded and app.band_updates == updates
+    # Rebuilding for controls must preserve the buffer and every decoration.
+    app.change("hollow_bodies", False)
+    frames()
+    app.change("hollow_bodies", True)
+    frames()
+    assert app.band_bounds == expanded and app.band_updates == updates
+    assert all(tuple(band.pmin)[1] == expanded[0] and tuple(band.pmax)[1] == expanded[1]
+               for band in app.bands)
+    assert all(line.p1[1] == expanded[0] and line.p2[1] == expanded[1]
+               for line in [*app.guides, *app.reference_lines])
+    app.plot.Y1.fit()
+    frames()
+    assert app.plot.Y1.max < 5 and app.plot.Y1.min > 0
+    app.view(False)
+    frames()
+    assert all(line.pattern is app.dashed and abs(line.thickness) >= 2
+               for line in [*app.guides, *app.reference_lines])
     assert app.windows == [(55, 60, 65), (115, 120, 125), (295, 300, 305)]
     assert [line.p1[0] for line in app.reference_lines] == [58, 62, 118, 122, 298, 302]
     assert len(app.links) == 9
@@ -177,13 +226,18 @@ def smoke(context, app):
     app.delta_view()
     frames()
     assert app.plot.X1.min == 113 and app.plot.X1.max == 127
-    assert any(tuple(link.p1) == (120.8, 2.40) and tuple(link.p2) == (122.4, .50) for link in app.links)
+    assert app.records["delta-candle"][0] == app.records["option-candle"][0] == app.records["greek-mid"][0]
+    assert app.intervals["delta-candle"] == app.intervals["option-candle"]
+    assert app.records["a2"][0] == 121.2
+    assert "source-candle aligned X=120.8s; calculation=122.4s" in app.status.value
+    assert any(tuple(link.p1) == (120.8, 2.40) and tuple(link.p2) == (120.8, .50) for link in app.links)
+    assert any(tuple(link.p1) == (120.8, .50) and tuple(link.p2) == (120.8, .51) for link in app.links)
     app.select(None, None, "None")
     for lo, hi in [(1.9, 2.65), (-2, 4)]:
         links, refreshes = list(app.links), app.refreshes
         app.plot.Y1.configure(min=lo, max=hi)
         frames()
-        assert all(line.p1[1] == lo and line.p2[1] == hi for line in app.reference_lines)
+        assert all(line.p1[1] <= lo and line.p2[1] >= hi for line in app.reference_lines)
         assert app.links == links and app.refreshes == refreshes
     app.change("collapsed", True)
     frames()

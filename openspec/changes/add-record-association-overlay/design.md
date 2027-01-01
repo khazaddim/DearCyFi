@@ -102,8 +102,13 @@ record and present a separate group choice. Candidate discovery is host/source
 inspection work, not a new hit target on passive relationship edges or a change
 to the core datum-click payload. Hiding a source closes its tooltip; disabled
 axes and invalidated bindings prevent stale candidate selection. Preserve
-normal drawing-tool gesture arbitration and all original coordinates. Review
-this interaction in the standalone mockup before production integration.
+normal drawing-tool gesture arbitration and all original coordinates. Review only
+the tooltip/inspector presentation in the standalone mockup, using representative
+static examples. Functional hover detection, datum-click integration, exact-ID
+binding/resolution and hidden/stale candidate rejection belong to the production
+desktop association implementation and rendered acceptance. They remain required
+within this change, but are not mockup prerequisites or a second prototype
+implementation. Notebook integration remains deferred independently.
 
 ### Host preparation and deferred notebook adoption
 
@@ -116,12 +121,66 @@ receipts or identical-payload repeats, and must not substitute for record identi
 IDs live in chart bindings, separate from renderer numerical arrays. Participating
 renderers/adapters still need exact-anchor and source-mutation hooks.
 
+Recommended host-generated identity convention: assign one UUID to an immutable
+source dataset publication and one UUID to each participating source series.
+Assign simple sequential row IDs once within each series; exact record identity
+is scoped by `(dataset_id, series_id, record_id)`. This does not require a UUID
+per row or automatic UUID assignment inside DearCyFi. A trusted provider key
+may be reused instead. A collection run alone does not distinguish its records;
+a system load timestamp is descriptive metadata, not a uniqueness guarantee.
+Carry original row IDs through filtering and reordering, but explicitly rebind
+after supported source mutations; do not regenerate IDs from current positions.
+A replacement publication gets new identity unless the host establishes continuity.
+
+Content fingerprints are optional integrity checks, not mandatory binding fields.
+If used, hash a canonical encoding of preserved source times and data fields;
+do not multiply field values. Identical-payload repeats may share a fingerprint
+but must retain distinct row identities. No hash establishes lost observation
+identity or permits automatic rebinding of an independently reloaded dataset.
+
 A future notebook interface can prepare source arrays, their series IDs and
 ordered record IDs, meta-series IDs and association dictionaries together before
 launching the viewer. The viewer performs `register sources -> bind record IDs ->
 publish associations` internally. The notebook need not first load sources,
 retrieve opaque registrations from DearCyFi, then send associations back: all
 references are host-known IDs. The same flow applies to an in-process host.
+
+The following future notebook example is preparation pseudocode, not a supported
+notebook API or a new transport schema. Create and retain these IDs with the
+prepared data, rather than generating them again on every viewer launch:
+
+```python
+from uuid import uuid4
+
+dataset_id = str(uuid4())                 # one immutable source publication
+candle_series_id = str(uuid4())           # one participating series
+quote_series_id = str(uuid4())
+candle_ids = list(range(len(candles)))    # assigned once; preserved with rows
+quote_ids = list(range(len(quotes)))
+
+# Host-known references can be assembled before any chart exists.
+groups = [{
+    "group_id": "example-0",
+    "members": [
+        {"member_id": "c", "series_id": candle_series_id,
+         "record_id": candle_ids[0], "anchor_role": "close"},
+        {"member_id": "q", "series_id": quote_series_id,
+         "record_id": quote_ids[0], "anchor_role": "midpoint"},
+    ],
+    "edges": [("c", "q")],
+}]
+# Both sample sources are nonempty. Pass data, IDs, generation and groups
+# together through a future notebook integration. In the viewer:
+# register sources -> bind_record_ids -> set_record_associations.
+# No initial launch to retrieve opaque registrations is needed.
+```
+
+A self-contained chart snapshot with opted-in bindings restores saved publication,
+series and row IDs together with their original ordered source data after atomic
+validation. Independently loading data again is a new publication unless stable
+source identities establish continuity; never attach saved row IDs solely because
+lengths, timestamps or payload hashes match. A UUID label on replacement arrays
+is not proof that the arrays belong to the saved publication.
 
 This is an architectural note for later notebook adoption, not a notebook request
 schema or transport implementation. Do not modify the notebook launcher, child
@@ -415,6 +474,24 @@ valuation time is separate. V3 keeps candle interval bounds in inspection metada
 while plotting received revisions at their receipt coordinates, including a
 changed revision and identical-payload repeat received at different times.
 These synthetic receipt offsets are illustrative, not measured capture latency.
+The V3 projected delta candle and supplied midpoint now share the source option
+candle's plotted X (120.8s) and the candle's interval `[60, 120)`. Their later
+synthetic calculation time (122.4s) remains inspection metadata. The independently
+received broker analytics point stays at 121.2s. This host-declared derived-candle
+coordinate choice is not automatic time remapping by the association overlay.
+V2/V3 buffer timing decoration vertically by eight visible Y1 spans on each
+side, expanding only when the view loses a one-span safety margin. Expansion
+unions the required range with the accumulated bounds: never shrink or recenter
+on zoom-in, and retain those bounds through decoration rebuilds. Center lines
+and V3 policy-reference lines share the same buffer. The background retains
+`ignore_fit=True`. Returning to previously covered ranges avoids geometry
+updates; sufficiently large jumps beyond the buffer can still expose an edge
+for one frame or shift dotted-pattern phase when an endpoint expands.
+This is a finite-range mockup experiment, not native infinite-height acceptance.
+V2/V3 timing lines now use screen-space short dashes (4-pixel dash, 6-pixel gap),
+with 2-pixel strokes and 2.5-pixel emphasized centers, instead of fine dots.
+This styling experiment targets readability and sampling artifacts; it does not
+claim to eliminate native zoom shimmer. V1 retains its original finite ticks.
 V3 candle bodies are now hollow by default, with a **Hollow candle bodies**
 checkbox in the separate controls window for comparison with filled bodies.
 Wicks, raw candle values, close anchors and group-colored association outlines

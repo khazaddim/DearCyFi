@@ -5,7 +5,7 @@
 - [x] 1.3 Map all participating public series data mutations, chart registration/replacement/streaming and restore paths; distinguish data revision from projection-only updates. The quote proposal's Native/Matched selector/remapping removal is complete; the mutation map is recorded in the design. Notebook adoption remains deferred.
 - [ ] 1.4 Create and review a standalone DearCyGui visual mockup for the association meta-series before implementing its renderer. Use offline synthetic data and overview/close-up states to explore multiple groups, whole-series legend visibility, quote/candle/analytics anchors, valuation markers, exact-ID emphasis, and missing/hidden/stale members. Explore a vertical tick for each group as part of its association design, including representation of a supplied valuation time without a Y value; make it an elongated vertical segment spanning a range of Y values rather than a single-value mark, and provide an interactive tick-length control so reviewers can try short and long extents; settle its default extent, placement, axis ownership and styling in the mockup. Do not anchor it to the plot bottom or introduce pan/zoom repositioning callbacks or a new DearCyGui capability for that purpose. Show link/highlight/marker/label styling and behavior under independent Y axes and a real gap; document the visual choices and runnable command. Keep it separate from the production renderer and demo; use the quote/analytics and Howell review-app mockups as workflow precedents, not dependencies.
 
-- [ ] 1.5 Extend the standalone mockup review with overlap-aware candle tooltips and datum-click inspection for early/late revisions and identical-payload repeats. Show interval multiplicity, exact record-ID choices, receipt/revision metadata and separate group choices; review hidden/stale behavior without offsetting records or changing the existing datum-click payload.
+- [ ] 1.5 Keep the standalone mockup focused on tooltip/inspector presentation review. Use representative static examples for early/late revisions and identical-payload repeats to review interval multiplicity, record-ID labels, receipt/revision metadata and separate record/group choices. Do not implement functional hover detection, datum-click integration, exact-ID binding/resolution or hidden/stale candidate rejection in the mockup. Implement those behaviors in the production desktop association demo under 2.1-2.4 and 3.3, and verify them under 4.1-4.3 and 4.5; do not offset records or change the existing datum-click payload.
 
 ## 2. Implement chart-owned exact associations
 
@@ -38,6 +38,11 @@
 ## 5. Document and deliver
 
 - [ ] 5.1 Document public group/anchor/lifecycle APIs, list-of-dictionaries publication, own data/marker fields and units, whole-series visibility, snapshot binding policy, optional runtime capability and the portable demo walkthrough; distinguish selected-together from simultaneity, calculation lineage and unknown broker valuation time. Document host-owned IDs and the register/bind/publish flow, including deferred notebook preparation without a registration-retrieval round trip; do not implement notebook integration or prescribe its transport/schema.
+  Include the recommended one-publication-UUID/one-series-UUID/sequential-row-ID
+  convention and the future notebook preparation pseudocode from the design.
+  Preserve IDs with source snapshots; distinguish independent reload from restore,
+  and optional content fingerprints from observation identity. This documentation
+  does not authorize notebook launcher, protocol, transport or application changes.
 - [ ] 5.2 Run strict non-interactive OpenSpec validation for this change and the amended quote/analytics change; mark only implemented and verified tasks complete.
 - [ ] 5.3 Publish the tested demo revision and parent gitlink with the library implementation, without modifying the upstream demo, notebook application or vendored packages.
 

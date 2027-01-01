@@ -65,9 +65,9 @@ class Mockup(BaseMockup):
                        callback=lambda s, t, v: self.change("opacity", round(v*255/100)))
             dcg.Checkbox(context, before=self.group_control, label="Timing bands", value=True,
                          callback=lambda s, t, v: self.change("show_bands", v))
-            dcg.Checkbox(context, before=self.group_control, label="Dotted centers", value=True,
+            dcg.Checkbox(context, before=self.group_control, label="Dashed centers", value=True,
                          callback=lambda s, t, v: self.change("show_guides", v))
-            dcg.Text(context, value="V2 replaces finite ticks with full-height drawing bands and dotted centers.")
+            dcg.Text(context, value="V2 replaces finite ticks with full-height drawing bands and short dashed centers.")
             dcg.Text(context, value="Width is a supplied timing window, not a price or confidence interval.")
             dcg.Text(context, value="Python plot-handler Y updates for shading only; Y gestures can lag one frame.")
 
@@ -79,14 +79,16 @@ class Mockup(BaseMockup):
         self.ticks = []
         if not hasattr(self, "background"):
             self.background = dcg.DrawInPlot(self.context, parent=self.plot, before=self.sources[0], ignore_fit=True)
-            self.dotted = dcg.Pattern.dotted(self.context, dot_size=2, spacing=7,
-                                             screen_space=True, x_mode="length", scale_factor=1/9)
+            self.dashed = dcg.Pattern.dashed(self.context, dash_length=4, gap_length=6,
+                                             screen_space=True, x_mode="length", scale_factor=1/10)
             self.bounds_handler = BandBounds(self.context, self)
         self.background.children = []
         self.bands = []
         self.guides = []
         self.windows = []
-        self.band_bounds = None
+        # Rebuilt decorations inherit the accumulated buffer instead of
+        # resetting to the current view and shifting the dotted pattern.
+        lo, hi = self.band_bounds if self.band_bounds is not None else (0, 1)
         with self.background:
             for index, (gid, (_, _, source_time)) in enumerate(self.groups.items()):
                 color = COLORS[index % len(COLORS)]
@@ -95,21 +97,30 @@ class Mockup(BaseMockup):
                 self.windows.append((left, source_time, right))
                 emphasized = gid == self.inspected
                 self.bands.append(dcg.DrawRect(self.context,
-                    pmin=(self.x(left), 0), pmax=(self.x(right), 1), color=0,
+                    pmin=(self.x(left), lo), pmax=(self.x(right), hi), color=0,
                     fill=(*color[:3], min(255, self.opacity+(15 if emphasized else 0)))))
                 self.guides.append(dcg.DrawLine(self.context,
-                    p1=(self.x(source_time), 0), p2=(self.x(source_time), 1),
-                    color=color, thickness=-(2.5 if emphasized else 1.5), pattern=self.dotted))
+                    p1=(self.x(source_time), lo), p2=(self.x(source_time), hi),
+                    color=color, thickness=-(2.5 if emphasized else 2.0), pattern=self.dashed))
         self.update_band_bounds()
         self.gate()
 
     def update_band_bounds(self):
-        bounds = (self.plot.Y1.min, self.plot.Y1.max)
-        if bounds == self.band_bounds:
+        lo, hi = sorted((self.plot.Y1.min, self.plot.Y1.max))
+        span = hi - lo
+        if span <= 0:
             return
-        self.band_bounds = bounds
+        # Expand only: zooming back in must not shrink or recenter geometry.
+        # ignore_fit=True on the owner excludes this padding from auto-fit.
+        if self.band_bounds is not None:
+            bottom, top = self.band_bounds
+            if bottom <= lo - span and hi + span <= top:
+                return
+            lo, hi = min(bottom, lo - 8 * span), max(top, hi + 8 * span)
+        else:
+            lo, hi = lo - 8 * span, hi + 8 * span
+        self.band_bounds = (lo, hi)
         self.band_updates += 1
-        lo, hi = sorted(bounds)
         for band, guide in zip(self.bands, self.guides):
             band.pmin = (band.pmin[0], lo)
             band.pmax = (band.pmax[0], hi)
@@ -146,9 +157,9 @@ def smoke(context, app):
         links, refreshes = list(app.links), app.refreshes
         app.plot.Y1.configure(min=lo, max=hi)
         frames()
-        assert app.band_bounds == (lo, hi)
-        assert all(band.pmin[1] == lo and band.pmax[1] == hi for band in app.bands)
-        assert all(guide.p1[1] == lo and guide.p2[1] == hi for guide in app.guides)
+        assert app.band_bounds[0] <= lo and app.band_bounds[1] >= hi
+        assert all(band.pmin[1] <= lo and band.pmax[1] >= hi for band in app.bands)
+        assert all(guide.p1[1] <= lo and guide.p2[1] >= hi for guide in app.guides)
         assert app.links == links and app.refreshes == refreshes
     app.plot.Y2.configure(min=499, max=505)
     app.plot.Y3.configure(min=.3, max=.8)
