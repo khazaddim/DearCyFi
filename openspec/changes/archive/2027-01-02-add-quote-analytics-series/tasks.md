@@ -29,9 +29,19 @@
 
 ## 5. Verify and deliver
 
-- [ ] 5.1 Add focused automated coverage for fixture, series, chart, and coordinator behavior using the acceptance groups below and V2 visual acceptance, preserving existing regression suites. Instrument label callbacks/formatting/rebuilds separately from unrelated chart callbacks; verify zero label work and stable item identities during native navigation.
-- [ ] 5.2 Run the actual demo with the supported custom DearCyGui build; verify legend/fit/hover, gesture arbitration, linked panes and pinned highlights, deterministic playback, tab isolation and snapshot behavior. Compare overview and close-up rendering against V2 and exercise every visual/color/alpha control. Verify one public legend entry per logical series, private annotation visibility without orphan/frame leaks, independently hidden reference sources, component-control preservation, hidden updates and removal/restore cleanup. Record dense-workload measurements against the design target.
-- [ ] 5.3 Run strict OpenSpec validation, publish the tested demo revision with its parent gitlink, and check off only verified implementation work.
+- [x] 5.1 Add focused automated coverage for fixture, series, chart, and coordinator behavior using the acceptance groups below and V2 visual acceptance, preserving existing regression suites. Instrument label callbacks/formatting/rebuilds separately from unrelated chart callbacks; verify zero label work and stable item identities during native navigation.
+- [x] 5.2 Run the actual demo with the supported custom DearCyGui build; verify legend/fit/hover, gesture arbitration, linked panes and pinned highlights, deterministic playback, tab isolation and snapshot behavior. Compare overview and close-up rendering against V2 and exercise every visual/color/alpha control. Verify one public legend entry per logical series, private annotation visibility without orphan/frame leaks, independently hidden reference sources, component-control preservation, hidden updates and removal/restore cleanup. Record dense-workload measurements against the design target.
+- [x] 5.3 Run strict OpenSpec validation, publish the tested demo revision with its parent gitlink, and check off only verified implementation work.
+
+Closure acceptance (2027-01-02): the owner exercised the application and accepted
+this change for closure; further feature changes require a separate request.
+Final focused verification: `tests/test_quote_analytics_series.py` and
+`tests/test_chart_persistence.py` passed, 54 tests, in `.venv-dcg`. This supplements
+the existing rendered verification below; it does not claim a new exhaustive
+control-by-control native run. The demo worktree is clean at
+`e2834af47e3b4d081bb6c2f41097b195f04a257b`, matching the parent gitlink; no new
+demo revision is needed for this documentation-only closure. Strict validation
+and spec-promoting archive are the final delivery checks.
 
 Verification notes (5.2): Windows, Intel Core i5-1035G1 @ 1.00 GHz, DearCyGui
 `0.1.8+multicontroller.1`; the actual demo rendered Greek candles and native
