@@ -1,5 +1,39 @@
 ## ADDED Requirements
 
+### Requirement: Reviewed Association Controls and Styling
+
+The view SHALL have a chart button opening a separate controls/information window.
+Controls SHALL expose independent curve policies, manual bend/bias and straight
+links, timing settings and hollow/filled bodies, preserving settings/navigation
+on reopen. Source candles SHALL use configurable green/up and red/down colors,
+independent of group colors. Point sizes SHALL be small, configurable and
+screen-space.
+
+#### Scenario: Customize and reopen the controls window
+- **WHEN** the user changes either adaptive bend or outward routing, manual signed bend/bias, body fill or timing width/opacity/band/guide visibility and closes/reopens the window
+- **THEN** the selected settings remain available and the chart reflects them without resetting navigation or changing source records
+- **AND** both curve policies off restores manual bending; hollow/filled switching retains directional candle outlines and wicks.
+
+#### Scenario: Inspect realistic minute timing windows
+- **WHEN** the synthetic receipt-coordinate example is displayed
+- **THEN** it shows minute-aligned host centers with configurable outer bands exemplified by +/-5 seconds and lighter +/-2-second policy references, with short dashed guides
+- **AND** selected receipts may lie outside the inner policy window; these decorations do not move records or infer matching, broker valuation or eligibility.
+
+### Requirement: Source-Aligned Greek Candle Comparison
+
+The fixture SHALL demonstrate supplied projected delta OHLC alongside its source
+option candle and underlying candle, with explicitly declared association edges.
+The host SHALL supply the derived candle's source-aligned X and interval and
+retain later calculation time as metadata. Broker-reported scalar analytics SHALL
+remain distinct at their own supplied coordinates. No pricing model or analytics
+renderer pair link SHALL be required to display these associations.
+
+#### Scenario: Compare price candles, calculated delta and broker delta
+- **WHEN** the view renders the supplied delta candle scenario
+- **THEN** it shares its option candle's X and source interval while the underlying candle and broker delta retain their original supplied coordinates
+- **AND** metadata distinguishes the supplied calculated scenario from broker-reported analytics; only declared association edges connect them, with internal analytics pair links independently disabled.
+
+
 ### Requirement: Opt-In Three-Axis Record Association View
 
 The desktop demo SHALL offer a portable offline synthetic association view using
@@ -55,6 +89,11 @@ visibility and normal datum/tool ownership without offsets or inferred identity.
 - **WHEN** the user hovers a visible candle body or wick in an interval containing multiple published revisions
 - **THEN** the tooltip reports the interval's record count and lists their exact IDs, source interval, receipt times, revision metadata and raw values
 - **AND** the directly hit record is distinguished from other same-interval candidates; an identical-payload repeat remains a separate record rather than being deduplicated.
+
+#### Scenario: Identify quote and analytics glyphs and cross-axis overlap
+- **WHEN** the user hovers a quote stroke, scalar/midpoint point or candle body/wick, including geometrically overlapping records from different Y axes
+- **THEN** the tooltip identifies all directly hit records with exact IDs, type, source series/axis, raw values, source/receipt/calculation metadata, group membership and declared neighbors
+- **AND** other same-source interval revisions are labeled separately; unassociated surrounding records remain inspectable and geometry alone neither establishes identity nor chooses a group.
 
 #### Scenario: Click an exactly coincident candle
 - **WHEN** a datum click hits one of two coincident candle revisions with distinct record IDs

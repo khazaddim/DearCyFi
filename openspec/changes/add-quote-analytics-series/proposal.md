@@ -39,8 +39,8 @@ provide quote composites, unit-aware comparisons, or linked provenance inspectio
   independent metric scales, preserved original observation coordinates and
   exact-ID pinned input inspection. This is elapsed time, not a requirement for
   live market data. Do not require Native/Matched views or remap records to an
-  artificial common timestamp; remove the existing demo selector and uniform
-  12-second remapping during the pending implementation cutover.
+  artificial common timestamp. The demo selector and uniform 12-second remapping
+  have been removed under completed task 3.6.
 - Deliver the workspace in a **Quotes & Greeks (Synthetic)** sibling tab in the
   existing demo. Deterministic, labeled fixtures exercise comparison, playback,
   interaction, and restore without providers, credentials, or a pricing engine.

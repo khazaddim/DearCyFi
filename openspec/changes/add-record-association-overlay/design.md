@@ -102,13 +102,12 @@ record and present a separate group choice. Candidate discovery is host/source
 inspection work, not a new hit target on passive relationship edges or a change
 to the core datum-click payload. Hiding a source closes its tooltip; disabled
 axes and invalidated bindings prevent stale candidate selection. Preserve
-normal drawing-tool gesture arbitration and all original coordinates. Review only
-the tooltip/inspector presentation in the standalone mockup, using representative
-static examples. Functional hover detection, datum-click integration, exact-ID
-binding/resolution and hidden/stale candidate rejection belong to the production
-desktop association implementation and rendered acceptance. They remain required
-within this change, but are not mockup prerequisites or a second prototype
-implementation. Notebook integration remains deferred independently.
+normal drawing-tool gesture arbitration and all original coordinates. The owner
+expanded the mockup review to functional hover: V4 demonstrates native passive
+hit bounds, overlap/interval candidate presentation and hidden/stale cleanup.
+Production datum-click integration, exact chart binding/resolution and persistence
+remain implementation work. Mockup hover does not certify those contracts.
+Notebook integration remains deferred independently.
 
 ### Host preparation and deferred notebook adoption
 
@@ -424,7 +423,7 @@ whole-meta-series visibility, ID labels and a removable 120-second real gap.
 Native legend visibility is explicitly gated for separate axis-bound highlight
 layers; the frame handler changes visibility only, not connector coordinates.
 This prototype does not establish production binding/persistence acceptance.
-Task 1.4 remains pending until owner review settles the visual choices.
+The owner accepted the final V4 visual baseline; task 1.4 is complete.
 The chart now has a **Controls and information** button opening a separate native
 viewport, as in the desktop quote demo. All controls and record diagnostics live
 there; closing/hiding it preserves settings for reopening. The chart fills the
@@ -455,7 +454,8 @@ when Y1 limits change. They can lag a Y gesture by one frame. Association
 connectors retain native projection and unchanged item identities. No infinities,
 huge-coordinate approximations or DearCyGui modifications are used. Callback-free,
 first-frame full-height shading would need a separate native capability decision;
-this experiment does not relax production acceptance or complete task 1.4.
+this was an earlier experiment. The owner subsequently accepted expansion-only
+buffered decoration as the production baseline, including its finite-range limit.
 
 ### V3 clustered receipt-coordinate experiment
 
@@ -512,6 +512,172 @@ Y-shading limitation. It uses instance/class-owned fixtures without mutating
 V1/V2 module data. Its gap control remains a fixed mockup projection, not core
 primary-series collapse. No production adapter or notebook integration is added.
 
+### Accepted production visual baseline
+
+On 2027-01-01 the owner accepted the mockup's visual representation, tooltips,
+customizable timing decoration and curve controls. Tasks 1.4-1.6 are complete as
+visual prerequisites only. The arbitrary Greek midpoint label is not a blocker.
+The historical prototype notes below are not additional approval gates;
+production implementation and acceptance checks remain pending.
+
+Use the expansion-only buffered timing bands/guides in production, retaining
+width/opacity/visibility customization and fit exclusion. The owner reports smooth
+animation; this is not a guarantee for unbounded navigation. Extremely large
+jumps may expose a finite decoration edge for one frame. Connectors retain native
+first-frame projection and shaping without Python navigation callbacks.
+
+Keep distance-adaptive bending and outward routing independently available,
+including manual fixed signed bends, straight links and ratio/bias controls.
+Neither automatic policy is a mandatory replacement for the other or for manual
+styling; all four policy combinations remain supported.
+
+Extend candle body styling across all candle-rendering DearCyFi series, not just
+the association view. The current renderers are `PlotCandleStick` (filled bodies)
+and `PlotAnalyticsSeries` Greek candle mode (hollow bodies). Each needs both modes,
+with current defaults preserved for existing callers and a consistent host-facing
+choice carried through creation, style updates, chart/demo factories and supported
+snapshot kinds. The association view may default to hollow. Future candle
+renderers inherit this requirement. Candle-derived scalar indicator series and
+non-candle bars are not candle renderers. Fill-only changes preserve OHLC, source
+times, directional outlines/wicks, fit, interactions and exact-record bindings;
+do not manufacture a data revision for a presentation-only toggle.
+
+### Native curved-link visual experiment (V4)
+
+`record_association_mockup_v4.py` reuses V3's synthetic records, aligned option
+and delta candles, hollow bodies, separate controls and buffered timing bands.
+It uses the installed native `DrawPlotLink` API with signed `bend_px`,
+`curve_bias` in `[0, 1]`, `bend_ratio` and atomic `curve_references=(points, axes)`;
+no Python endpoint projection or straight-link fallback is introduced. Bend is
+the maximum perpendicular displacement in screen pixels; bias shapes the curve
+without moving record anchors and is not an exact apex position. Adaptive bend
+and outward routing start enabled, with a 0.15 ratio, 60-pixel maximum bend and
+symmetric bias 0.5. Separate checkboxes and a ratio slider allow comparison with
+manual fixed bends. Flip bow is disabled while outward routing is active.
+
+V4 starts on the aligned delta close-up. Shape controls update existing native
+links without rebuilding source data. Other fixture controls retain the chosen
+shape when links are rebuilt. Independent endpoint axes, exact member anchors,
+visibility gating and non-fitting overlay ownership remain unchanged. V1-V3
+remain available as straight-link comparisons. This is a standalone visual
+experiment, not completion of production renderer or inspection tasks; adoption
+of both independent curve policies in the production contract is now approved.
+
+```powershell
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v4.py
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v4.py --overview
+.\.venv-dcg\Scripts\python.exe record_association_mockup_v4.py --smoke --screenshot record-association-v4-curved.png
+```
+
+### Native distance-aware outward curves (V4)
+
+The fixed 60-pixel V4 bend can make short links loop tightly. The owner selected
+native DearCyGui shaping rather than Python-assisted curve updates. The
+supporting build is now installed in `.venv-dcg`, and V4 uses its actual API:
+
+- `bend_ratio: float | None = None`: optional finite nonnegative maximum bow as
+  a fraction of the projected endpoint distance. `None` preserves fixed bend.
+- `curve_references=(points, axes)`: atomically paired ordered data-space points
+  representing eligible group-member anchors and explicit `(X, Y)` axis pairs.
+  Empty sequences preserve manual bow direction. The host supplies exact
+  membership, not GUI identity, timestamps or nearest-record discovery.
+
+V4 refreshes references on fixture rebuilds, style changes and discrete source
+visibility/legend changes. Transform-only navigation leaves those inputs and
+link objects unchanged; native drawing handles disabled reference axes and the
+current projected centroid. Owner visual acceptance is complete; production
+renderer work remains separate from this standalone experiment.
+
+Native drawing first projects each endpoint through its assigned axes. For
+screen-space endpoint distance `d`, use maximum perpendicular displacement
+`min(abs(bend_px), bend_ratio * d)` when a ratio is supplied; otherwise retain
+`abs(bend_px)`. A zero ratio, zero bend or coincident projected endpoints gives
+an unbowed link. V4 starts at `bend_ratio=0.15` with a 60-pixel cap:
+short links become gentle rather than retaining a large fixed bow. This is a
+maximum-displacement rule, not a circular-arc radius or exact-apex parameter.
+The existing bias still shapes the curve without moving either record anchor.
+
+Both automatic policies are independently optional. V4 provides
+an **Adaptive bend** checkbox, initially on, which supplies the stored ratio
+when enabled and `bend_ratio=None` when disabled. Disabling it restores fixed
+bend magnitude while preserving the manual bend and bias slider values; turning
+it back on reapplies the stored ratio. A separate **Bow away from group**
+checkbox, initially on, supplies group reference anchors when enabled and empty
+reference sequences when disabled. With outward routing off, the signed manual
+bend and flip-bow control determine the side. With both policies off, behavior
+is the original V4 manual fixed-bend/bias mode. Native API defaults keep both
+policies off for existing callers. These are style-only transitions: never
+move records, rebuild bindings, reset inspection or change source visibility.
+
+For outward routing, project the supplied eligible reference points using their
+own axes and calculate their screen-space centroid `C`; skip disabled axes and
+non-finite source/projected points. Do not average raw premium, SPY and delta
+values or normalize their units. Let `M` be the projected link midpoint and `N`
+the directed chord's unit perpendicular. Choose the bow sign so
+`dot(sign * N, M - C) >= 0`: the bow points away from the group's projected
+center, not merely away from its valuation-time guide. For a zero dot product,
+choose a rightward perpendicular when possible, otherwise upward, to make the
+tie deterministic. With no eligible references, preserve the signed `bend_px`
+direction. Outward routing overrides manual sign when references are available;
+V4 disables flip-bow in outward mode and allows a separate manual comparison
+mode.
+
+The host supplies reference anchors from the same exact group membership and
+refreshes them on discrete source/binding/mode/visibility changes. Native drawing
+computes their projected centroid and curve shape in the current frame; no
+Python pan/zoom/resize callback, endpoint pixel conversion or delayed shape update
+is acceptable. Reuse the existing native clipping and adaptive tessellation;
+arrowheads, if enabled, must use the effective curve's endpoint tangents. Neither
+reference points nor the bowed path contribute to axis fitting or interaction.
+Native iteration can accumulate the centroid without allocating a projected
+point array each frame.
+
+The V4 native smoke checks exercise short/long/coincident endpoints, both bow directions,
+bias 0/0.5/1, zero-ratio and fixed-bend compatibility, opposite sides of a group,
+center ties, missing/disabled references and independent Y-axis navigation, X
+zoom/pan and resize. Exercise all four adaptive/outward toggle combinations,
+re-enable each policy and verify retained manual bend/bias and fixed-bend
+compatibility. Check first-frame attachment and shaping, no fitting or
+hit-target changes, unchanged source coordinates/IDs and no Python connector
+updates. The owner accepted this curve presentation and requested both independent
+policies remain available in production.
+
+### Functional overlap-aware hover review (V4)
+
+The owner expanded the standalone review to functional record tooltips. V4 now
+provides a **Record tooltips** checkbox and passive native hit regions for quote
+strokes, scalar/midpoint dots, hollow or filled candle bodies and wicks. Hover
+identifies exact synthetic record IDs, source series and Y axis, raw values/OHLC,
+receipt or source-aligned/calculation coordinates, source intervals, revision
+labels, group membership and declared neighboring records. Links remain passive;
+hover their endpoint glyphs to identify the relationship.
+
+One tooltip lists all geometrically overlapping records under the pointer and
+separately labels other visible same-series/interval revisions. Identical-payload
+repeats remain separate entries. Cross-axis overlap is not conflated with a
+same-source interval, and no first/latest/nearest record is selected. Native
+buttons use `no_input=True`, no activation buttons, no mouse capture and no fitting
+children. A zero activation-button mask alone still takes native hover ownership;
+`no_input=True` is required to leave chart panning available over the hit regions.
+The coordinator follows the existing drawn-hover lifetime rule: aggregate only
+this frame's drawn native hit bounds after the plot, rather than trusting the
+single native hover winner or legend-hidden children's stale state. No endpoint
+projection or connector updates are added to hover handling.
+
+Tooltip ownership is outside the source drawing layers. Leaving a glyph,
+disabling tooltips, hiding/disabling a source or its axis, stale bindings and
+fixture rebuilds clear candidate state. Source inspection remains independent of
+association meta-series visibility. The native smoke check includes hollow/filled
+cross-axis overlap, wick-only revision hover, an explicit alternate input with
+exactly coincident identical repeats, cleanup and collapse/mode rebuilds. It
+captures `record-association-v4-overlap-tooltip.png` and
+`record-association-v4-revision-tooltip.png` for presentation review.
+
+This uses fixture-owned IDs and intervals only. Production datum-click handling,
+chart record-ID binding/resolution and persisted identity remain implementation
+work under sections 2-4; the mockup does not implement or certify those contracts.
+Owner visual acceptance of the tooltip presentation is complete.
+
 ### 6. Portable desktop fixture, not a notebook or provider loader
 
 The notebook-launched viewer is an intended later consumer of these chart-owned
@@ -525,6 +691,22 @@ quotes/candles on Y1, SPY quotes/candles on Y2 and a selected IV or Greek on Y3.
 Enable and label the independent axes with actual units; do not normalize the
 values. Preserve ordinary desktop tabs, their layouts and the separate
 notebook-launch application. Surrounding unrelated observations remain visible.
+
+Expose the reviewed controls and information in a separate window opened by a
+chart button, retaining settings/navigation on close/reopen. Include independent
+adaptive/outward choices, bend/ratio/bias and straight comparison, timing
+width/opacity/band/guide settings, and hollow/filled bodies. Use conventional
+configurable green/up and red/down source candles, group colors only for
+association styling, and small screen-space point markers. Hover inspection must
+identify quote/scalar/midpoint glyphs as well as candle bodies/wicks, including
+unassociated surrounding records, exact IDs, timing, groups and declared links.
+
+The supplied delta candle scenario shares its option candle's plotted X and
+source interval, with later calculation time kept as metadata. The underlying
+candle and broker-reported scalar retain independently supplied coordinates.
+This demonstrates host-supplied data, not a broker Greek-candle feed or a pricing
+calculation in the renderer. Explicit association edges work with analytics
+estimate/reference pair links disabled; no internal link is required.
 
 The host fixture supplies exact record IDs and groups. Display all published
 groups by default; show one optional active inspection group,
@@ -598,7 +780,8 @@ rollback leaves ordinary charts usable.
   exact rendered body bounds. Verify both native hiding and resolver geometry,
   including independent `show`/legend controls and partial Greek inputs.
 - Keep preparation proportional to definitions/bindings at publication and to
-  active members/edges at activation; no full-store copies or per-frame scans.
+  active members/edges at activation; no full-store copies or Python per-frame
+  full-membership scans. Native projection of prepared curve references is allowed.
 - Unit tests cover malformed definitions, duplicate row IDs, empty/highlight-only
   groups, ambiguous membership, exact roles, partial availability, stale/rebound
   generations and different datasets, public mutation paths, rollback,
@@ -612,5 +795,6 @@ rollback leaves ordinary charts usable.
 - Run focused ordinary-chart/click checks against a runtime without the native
   type as well as explicit overlay activation failure. Instrumented capability
   absence can cover unit branches, but the older-runtime acceptance remains real.
-- Strict OpenSpec validation checks proposal structure only. This authoring step
-  does not claim runtime compatibility, installed wheel or completed acceptance.
+- Strict OpenSpec validation checks proposal structure only. The installed native
+  mockup runtime and owner visual review are verified separately; production
+  integration, compatibility and rendered acceptance remain pending.

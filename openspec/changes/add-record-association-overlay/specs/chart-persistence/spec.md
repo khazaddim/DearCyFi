@@ -41,6 +41,16 @@ its own kinds. Older readers SHALL reject the unknown kind explicitly.
 - **THEN** permitted bindings are validated against restored source row count/order and generation before use; missing or incompatible bindings stay diagnosed and require explicit rebind
 - **AND** the definitions and visibility still round trip without nearest-time/value/pixel fallback.
 
+#### Scenario: Restore the original publication rather than an independent reload
+- **WHEN** opted-in source bindings are restored
+- **THEN** their saved publication/series/row IDs accompany their original ordered source rows from the same validated snapshot
+- **AND** independently reloaded rows cannot inherit saved identity solely from equal lengths, timestamps, values or content hashes.
+
+#### Scenario: Preserve curve and timing choices
+- **WHEN** a chart with customized association curves and timing decoration is saved and reopened
+- **THEN** independent policy flags, manual bend/bias/ratio and canonical timing/style settings are restored
+- **AND** projected reference points, effective pixel bends and buffered drawing bounds are regenerated, not serialized as source identity or canonical geometry.
+
 #### Scenario: Reject invalid meta-series snapshot fields atomically
 - **WHEN** a document has duplicate IDs, invalid member/edge references, misaligned saved bindings, invalid axes, malformed own numeric fields or unsupported visual data
 - **THEN** restore reports the offending kind/record/field and leaves the current chart, bindings and view unchanged

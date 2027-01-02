@@ -56,6 +56,15 @@ underlying sources.
   remain usable on older DearCyGui builds. Verify the handoff wheel/runtime only
   during approved implementation, without globally raising the base dependency.
 
+- Retain independently optional native distance-adaptive bending and outward-group
+  routing, manual signed bends, bias and straight links. Use the owner-accepted
+  customizable expansion-only buffered timing bands/guides without fitting or
+  input capture; native connector projection remains callback-free.
+- Add hollow/filled body choice to every DearCyFi candle renderer, including
+  ordinary price/option candles and analytics Greek candles, independently of
+  association activation. Preserve existing defaults and carry the choice through
+  creation/style APIs, chart factories and supported snapshot round trips.
+
 ## Scope and Non-Goals
 
 The project owner approved this proposal on 2026-12-31 (task 1.1). No dependency
@@ -67,7 +76,8 @@ engine, matching engine or pricing engine. It accepts associations already
 selected by the host. No cross-plot connectors, time-alignment modes, resampling,
 Y normalization, broker SDKs, mandatory private captures, notebook-launch
 integration or persisted active-inspection selection are included. First-demo
-edges are plain, undirected lines without warning crosses.
+edges are undirected native links without warning crosses, with both straight and
+customizable curved presentation available.
 
 ## Relationship to Existing Work
 
@@ -113,7 +123,8 @@ edges are plain, undirected lines without warning crosses.
 - Intended demo changes: desktop fixture/view/inspector and README in the separate
   `examples/DearCyFi_Demo` repository; implementation includes its tested revision
   and the parent gitlink. Existing notebook-launch code is not a target.
-- Ordinary charts and existing snapshot kinds keep their default behavior.
+- Ordinary charts and existing snapshot kinds keep their default behavior;
+  candle-rendering kinds gain an optional persisted hollow/filled body choice.
   Older readers reject the new kind explicitly; meta-series visibility is a
   deliberate opt-in exception to ordinary series visibility on reopen.
   New overlay APIs are opt-in;

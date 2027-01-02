@@ -1,5 +1,53 @@
 ## ADDED Requirements
 
+### Requirement: Customizable Native Association Curves
+
+Association edges SHALL support independently optional adaptive bend and outward
+routing, manual signed bend, bias and straight links per meta-series. Toggling
+policies SHALL preserve manual settings. Native drawing SHALL project endpoints
+and eligible axis-bound group references in the current frame without Python
+connector work on navigation. Style changes SHALL preserve source coordinates,
+record bindings, group membership and declared edges.
+
+#### Scenario: Compare all curve policies
+- **WHEN** the host switches either adaptive bend or outward routing on or off, including all four combinations
+- **THEN** the selected native policy applies without resetting manual bend/bias settings or source identity
+- **AND** both off restores manual signed bending, while zero bend renders straight links.
+
+### Requirement: Buffered Non-Fitting Timing Decoration
+
+Timing bands and guides SHALL expose width, opacity and visibility controls and
+MAY use finite expansion-only buffered drawing bounds. Covered zoom ranges SHALL
+NOT shrink or recenter those bounds. Decoration SHALL NOT contribute to axis
+fitting or capture source datum/tool gestures. A sufficiently large jump beyond
+coverage MAY expose a decoration edge for one frame; this exception SHALL NOT
+apply to native association endpoint attachment or curve shaping.
+
+#### Scenario: Navigate inside and beyond the decoration buffer
+- **WHEN** the user zooms back into covered ranges or navigates beyond the accumulated buffer
+- **THEN** covered ranges reuse their bounds and uncovered ranges expand them without shrinking existing coverage
+- **AND** fitting excludes decoration and native links remain attached in the current frame.
+
+### Requirement: Hollow and Filled Bodies Across Candle Renderers
+
+Every DearCyFi candle renderer, including price/option and analytics Greek candles,
+SHALL support hollow and filled bodies regardless of association activation.
+Both modes SHALL preserve data, directional outlines/wicks, fitting, bindings and
+interactions. Existing callers SHALL retain current defaults. The choice SHALL
+be exposed through creation/style APIs, chart factories and supported snapshots.
+
+#### Scenario: Toggle ordinary and Greek candle bodies
+- **WHEN** the host switches any candle-rendering series between hollow and filled modes
+- **THEN** its bodies change fill while source data, directional outlines/wicks, axis fit and interaction remain unchanged
+- **AND** ordinary charts support the same choice without enabling associations.
+- **AND** OHLC, source times, axis assignment, record identity and tooltip/datum/legend behavior remain unchanged; doji and missing-value semantics are preserved, and fill-only updates do not invalidate exact-record bindings.
+
+#### Scenario: Retain body styling through updates and restore
+- **WHEN** a series is refreshed, its projection changes, or a supported chart snapshot is restored
+- **THEN** its selected body-fill style is retained
+- **AND** snapshots without the new optional style field retain the existing renderer default.
+
+
 ### Requirement: Chart-Owned Host-Defined Association Meta-Series
 
 DearCyFi SHALL register data-bearing association meta-series for host-defined
@@ -211,13 +259,12 @@ existing collapse map without a second collapse or source movement.
 
 ### Requirement: Partial Availability and Passive Relationship Drawing
 
-Hidden or unrenderable members SHALL suppress only their highlights and incident
-edges, with per-member reasons and no source revealing. Relationship edges
-SHALL contribute no fit, hits, gesture interception or navigation; own
-meta-series markers MAY explicitly opt into fit and inspection without stealing
-normal datum or drawing-tool gestures.
-Offscreen clipping SHALL NOT imply missing records. First-demo edges SHALL be
-plain undirected lines without warning crosses.
+Hidden/unrenderable members SHALL suppress only their highlights and incident
+edges, with reasons and no source revealing. Edges SHALL affect neither fit nor
+hits, gestures or navigation. Own markers MAY opt into fit/inspection without
+stealing datum/tool gestures. Offscreen clipping SHALL NOT imply missing records.
+First-demo edges SHALL be undirected native links, straight or curved, without
+warning crosses.
 
 #### Scenario: Hide a series and disable Greek candle mode
 - **WHEN** a participating source is hidden via either native legend or `show`, or its requested Greek candle mode is disabled
@@ -236,7 +283,7 @@ plain undirected lines without warning crosses.
 
 #### Scenario: Preserve render-only work
 - **WHEN** a frame draws active association decorations
-- **THEN** it performs no provider queries, matching, valuation, full-membership scans or full-record-store copies
+- **THEN** it performs no provider queries, matching, valuation, Python full-membership scans or full-record-store copies; native projection of prepared group references for outward routing remains permitted
 - **AND** offscreen clipping retains exact data-space endpoints without nearest-visible substitution.
 
 ### Requirement: Optional Native Capability and Transient Inspection
@@ -252,6 +299,11 @@ be addressed.
 - **WHEN** an ordinary chart runs on a build without `DrawPlotLink`
 - **THEN** normal rendering and datum clicks work without import-time failure
 - **AND** an explicit overlay activation reports the required missing native capability and leaves the ordinary chart usable.
+
+#### Scenario: Reject an unavailable requested curve capability
+- **WHEN** a runtime exposes `DrawPlotLink` but lacks a requested adaptive or outward-routing feature
+- **THEN** activation or the style update reports the missing capability before altering valid state
+- **AND** ordinary charts remain usable; the requested policy is not silently disabled or replaced by Python shaping.
 
 #### Scenario: Save and restore an associated chart
 - **WHEN** an active associated chart is saved and its data snapshot restored
